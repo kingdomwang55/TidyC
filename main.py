@@ -41,13 +41,13 @@ from core.plan import build_plan, plan_to_json, write_plan
 from core.rule_validator import validate_rule_files
 from core.audit import AuditLog
 from core.artifacts import artifact_path, timestamp
-from core.paths import app_path, resource_path
+from core.paths import app_path, output_root, resource_path
 from core.doctor import analyze_doctor, report_to_json, scan_doctor_raw
 from llm.client import LLMClient
 
 PACKAGE_NAME = "tidyc"
 APP_NAME = "tidyc"
-FALLBACK_VERSION = "0.1.1"
+FALLBACK_VERSION = "0.1.2"
 
 
 def _configure_stdio() -> None:
@@ -124,6 +124,13 @@ def _artifact_path(kind: str, name: str, suffix: str) -> str:
     return artifact_path(kind, name, suffix)
 
 
+def _resolve_log_file(log_file: str) -> str:
+    path = Path(log_file)
+    if path.is_absolute():
+        return str(path)
+    return str(output_root() / path)
+
+
 def _prepare_restore_point(enabled: bool, operation: str) -> None:
     if enabled:
         click.secho("正在尝试创建系统还原点...", fg="cyan")
@@ -179,7 +186,7 @@ def cli(ctx, verbose):
     """TidyC: AI 驱动的 C 盘智能清理与迁移工具。"""
     config = _load_config()
     log_file = ((config.get("safety") or {}).get("log_file", "cleanup.log")) if config else "cleanup.log"
-    setup_logging(log_file)
+    setup_logging(_resolve_log_file(log_file))
     if ctx.invoked_subcommand is None:
         _launch_tui(config)
 

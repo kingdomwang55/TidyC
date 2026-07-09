@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tidyc"
-version = "0.1.1"
+version = "0.1.2"
 description = "Advisor-first Windows cleanup and AI coding workstation optimizer."
 readme = "README.md"
 requires-python = ">=3.10"

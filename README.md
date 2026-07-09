@@ -204,6 +204,12 @@ tidyc tui
 
 详细恢复步骤见 [恢复指南 / Recovery guide](docs/recovery.md)。
 
+默认输出位置：
+
+- 从普通命令行运行时，`cleanup.log`、`plans/`、`audits/` 默认写入当前目录。
+- 双击 `tidyc.exe` 或当前目录不可写/位于 Windows 系统目录时，默认写入 `%LOCALAPPDATA%\TidyC`。
+- 可通过环境变量 `TIDYC_OUTPUT_DIR` 指定默认输出目录；显式传入 `--plan-file` / `--audit-file` 时优先使用参数路径。
+
 ## 🖥️ TUI
 
 TUI 是普通用户的主入口。下载 release 后可双击 `tidyc.exe`，命令行也可以直接运行：

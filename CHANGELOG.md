@@ -31,6 +31,7 @@ This project follows a pragmatic pre-1.0 changelog. Dates use ISO format.
 
 ### Fixed
 
+- Double-click startup no longer tries to write `cleanup.log` under `C:\Windows\System32`; relative logs, plans, and audits fall back to a per-user writable TidyC directory when the current directory is unsafe.
 - Packaged exe startup failures opened by double-click now pause with an error message instead of closing immediately.
 
 ### Security

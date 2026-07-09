@@ -511,6 +511,51 @@ def test_frozen_startup_failure_pause_is_scoped():
             delattr(sys, "frozen")
 
 
+def test_output_root_avoids_windows_system_directory():
+    """双击 exe 落到 system32 时，默认输出必须切到用户目录。"""
+    import core.paths as paths
+
+    old_windir = os.environ.get("WINDIR")
+    old_localappdata = os.environ.get("LOCALAPPDATA")
+    old_output = os.environ.pop("TIDYC_OUTPUT_DIR", None)
+    old_cwd = paths.Path.cwd
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            os.environ["WINDIR"] = "C:\\Windows"
+            os.environ["LOCALAPPDATA"] = tmp
+            paths.Path.cwd = classmethod(lambda cls: paths.Path("C:\\Windows\\System32"))
+            assert paths.output_root() == paths.Path(tmp) / "TidyC"
+        finally:
+            paths.Path.cwd = old_cwd
+            if old_windir is None:
+                os.environ.pop("WINDIR", None)
+            else:
+                os.environ["WINDIR"] = old_windir
+            if old_localappdata is None:
+                os.environ.pop("LOCALAPPDATA", None)
+            else:
+                os.environ["LOCALAPPDATA"] = old_localappdata
+            if old_output is not None:
+                os.environ["TIDYC_OUTPUT_DIR"] = old_output
+
+
+def test_relative_log_file_resolves_under_output_root():
+    """相对日志路径不能按 process cwd 直接写入 system32。"""
+    import main
+
+    old_output = os.environ.get("TIDYC_OUTPUT_DIR")
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            os.environ["TIDYC_OUTPUT_DIR"] = tmp
+            resolved = main._resolve_log_file("cleanup.log")
+            assert resolved == os.path.join(tmp, "cleanup.log")
+        finally:
+            if old_output is None:
+                os.environ.pop("TIDYC_OUTPUT_DIR", None)
+            else:
+                os.environ["TIDYC_OUTPUT_DIR"] = old_output
+
+
 def test_match_migration_candidate_does_not_size_all_candidates():
     """迁移前进程匹配不应调用 Migrator.list_candidates 触发慢速大小统计。"""
     import main

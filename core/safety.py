@@ -31,6 +31,7 @@ logger = logging.getLogger("tidyc")
 def setup_logging(log_file: str = "cleanup.log") -> None:
     """配置日志，同时输出到文件和控制台。"""
     log_path = Path(log_file)
+    log_path.parent.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s [%(levelname)s] %(message)s",
