@@ -19,7 +19,7 @@ class Cleaner:
 
     def execute(self, actions: List[CleanupAction]) -> dict:
         """执行清理，返回统计 {success, failed, skipped, freed_mb}。"""
-        stats = {"success": 0, "failed": 0, "skipped": 0, "freed_mb": 0.0}
+        stats = {"success": 0, "failed": 0, "skipped": 0, "freed_mb": 0.0, "completed_paths": []}
 
         for action in actions:
             # 安全校验
@@ -39,6 +39,7 @@ class Cleaner:
             if ok:
                 stats["success"] += 1
                 stats["freed_mb"] += action.size_mb
+                stats["completed_paths"].append(action.path)
             else:
                 stats["failed"] += 1
 

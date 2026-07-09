@@ -316,6 +316,17 @@ def test_tui_state_selection_rules():
     assert state.summary()["selected_mb"] == 0
     assert not state.clear_selection()
 
+    state = TuiState(actions=actions)
+    assert state.select(0)
+    assert state.select(1)
+    removed = state.remove_indices({0})
+    assert removed == 1
+    assert [a.name for a in state.actions] == ["medium data", "high system", "skip extensions"]
+    assert state.selected == {0}
+    assert state.summary()["selected_mb"] == 20
+
+    assert state.remove_indices({99}) == 0
+
 
 def test_audit_log_writes_jsonl():
     """执行审计日志应写入 JSONL，方便后续恢复/排查。"""
@@ -398,6 +409,25 @@ def test_clean_command_writes_plan_and_audit():
             main.scan_system = old_scan_system
             main._make_analyzer = old_make_analyzer
             main.get_c_drive_free_mb = old_get_c_drive_free_mb
+
+
+def test_cleaner_reports_completed_paths_for_tui_refresh():
+    """Cleaner 返回成功完成路径，TUI 执行后可从列表移除成功项。"""
+    from core.cleaner import Cleaner
+
+    with tempfile.TemporaryDirectory() as tmp:
+        action = CleanupAction(
+            name="missing cache",
+            path=os.path.join(tmp, "missing-cache"),
+            size_mb=1,
+            risk="safe",
+            action="delete_dir",
+            source="rule",
+        )
+
+        stats = Cleaner(dry_run=False).execute([action])
+        assert stats["success"] == 1
+        assert stats["completed_paths"] == [action.path]
 
 
 def test_cli_version_option():

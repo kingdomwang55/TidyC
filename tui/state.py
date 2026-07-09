@@ -64,6 +64,28 @@ class TuiState:
         self.selected.clear()
         return True
 
+    def remove_indices(self, indices: list[int] | set[int]) -> int:
+        remove_set = {
+            index for index in indices
+            if 0 <= index < len(self.actions)
+        }
+        if not remove_set:
+            return 0
+
+        self.actions = [
+            action for index, action in enumerate(self.actions)
+            if index not in remove_set
+        ]
+
+        remapped = set()
+        for index in self.selected:
+            if index in remove_set:
+                continue
+            shift = sum(1 for removed in remove_set if removed < index)
+            remapped.add(index - shift)
+        self.selected = remapped
+        return len(remove_set)
+
     def summary(self) -> dict:
         selected = self.selected_actions()
         return {

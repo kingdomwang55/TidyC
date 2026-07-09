@@ -482,14 +482,18 @@ class DiskCleanerTUI(App):
     def _execute_selected(self, dry_run: bool) -> None:
         if self._tidyc_shutting_down:
             return
-        selected = self.state.selected_actions()
+        selected_indices = [
+            index for index in sorted(self.state.selected)
+            if self.state.is_selectable(index)
+        ]
+        selected = [self.state.actions[index] for index in selected_indices]
         if not selected:
             self.notify("No executable actions selected.", severity="warning")
             return
         self.query_one("#summary", Static).update("Executing selected actions...")
-        self.run_worker(lambda: self._execute_worker(selected, dry_run), thread=True)
+        self.run_worker(lambda: self._execute_worker(selected, selected_indices, dry_run), thread=True)
 
-    def _execute_worker(self, selected, dry_run: bool) -> None:
+    def _execute_worker(self, selected, selected_indices: list[int], dry_run: bool) -> None:
         if self._tidyc_shutting_down:
             return
         if not dry_run and self.restore_point:
@@ -504,16 +508,43 @@ class DiskCleanerTUI(App):
         audit.event("execution_summary", stats=stats, plan_file=plan_file)
         if self._tidyc_shutting_down:
             return
-        self.call_from_thread(self._execution_finished, plan_file, audit_file, stats)
+        self.call_from_thread(
+            self._execution_finished,
+            plan_file,
+            audit_file,
+            stats,
+            selected_indices,
+            dry_run,
+        )
 
-    def _execution_finished(self, plan_file: str, audit_file: str, stats: dict) -> None:
+    def _execution_finished(
+        self,
+        plan_file: str,
+        audit_file: str,
+        stats: dict,
+        selected_indices: list[int],
+        dry_run: bool,
+    ) -> None:
         if self._tidyc_shutting_down:
             return
         self.state.last_plan_file = plan_file
         self.state.last_audit_file = audit_file
+        removed_count = 0
+        if not dry_run:
+            completed_paths = set(stats.get("completed_paths", []))
+            remove_indices = [
+                index for index in selected_indices
+                if index < len(self.state.actions)
+                and self.state.actions[index].path in completed_paths
+            ]
+            removed_count = self.state.remove_indices(remove_indices)
+            if removed_count:
+                self._refresh_table()
         self._refresh_summary()
+        self._refresh_details()
+        remove_text = f" removed={removed_count}" if removed_count else ""
         self.notify(
-            f"Done: success={stats['success']} failed={stats['failed']} skipped={stats['skipped']}",
+            f"Done: success={stats['success']} failed={stats['failed']} skipped={stats['skipped']}{remove_text}",
             timeout=8,
         )
 
