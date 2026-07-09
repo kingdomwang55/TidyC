@@ -1,16 +1,22 @@
 # TidyC
 
-> 面向 Windows 开发者和重度用户的 C 盘空间诊断、清理计划与迁移工具
+> 面向 Windows 开发者和重度 AI coding 用户的工作站体检、C 盘治理与升级建议工具
 
-命令名：`tidyc`。把「扫描 → 分析 → 生成可审计计划 → 人工确认 → 清理/迁移」流程沉淀成可复用的命令行工具。
+普通用户下载 Windows release 后，双击 `tidyc.exe` 即可进入 TUI。命令行入口是 `tidyc`，无参数时同样启动 TUI；高级用户仍可使用 `scan`、`analyze`、`doctor`、`clean`、`migrate` 等子命令。
 
 ## 项目定位
 
-这是一个 **advisor-first** 的磁盘空间治理工具：默认只扫描和解释，不会擅自删除。它的目标不是做“全自动清理大师”，而是把 C 盘里可疑的大目录、缓存、日志、升级包、开发工具残留解释清楚，并给出带风险分级的操作计划。
+TidyC 的初衷很朴素：很多 Windows 电脑配置并不低，但一进入高强度 vibe coding / AI coding 场景，Cursor、VS Code、JetBrains、Chrome、Docker、WSL、包管理器和模型工具一起跑，机器就开始卡。新电脑又因为 AI 需求变得更贵，所以更现实的路径是先把手头设备诊断清楚：哪些是 C 盘空间和缓存问题，哪些是内存、硬盘、显卡、电源或系统设置瓶颈，哪些优化值得做，哪些硬件升级必须先核验。
+
+这是一个 **advisor-first** 的本地工作站治理工具：默认只扫描、解释和生成计划，不会擅自删除。它包含两个核心方向：
+
+- **Cleanup**：把 C 盘里可疑的大目录、缓存、日志、升级包、开发工具残留解释清楚，并给出带风险分级的操作计划。
+- **Doctor**：评估当前电脑是否适合高强度 AI coding，给出软件优化、硬件升级优先级，以及购买内存、NVMe、显卡、电源前需要核验的证据。
 
 默认行为：
 
 - `scan` / `analyze` 只读，不修改系统。
+- `doctor` 只读，不修改系统。
 - `clean` 默认 dry-run，不加 `--execute` 不会删除。
 - `low` / `medium` / `high` 风险项不会被 `clean -y --execute` 自动执行。
 - LLM 默认关闭；不配置 API key 时不会联网，不会上传路径或目录结构。
@@ -37,18 +43,20 @@
 
 - **数据驱动，不写死路径**：扫描 → 发现 → 按通用模式分类，不依赖"事先知道你装了腾讯系/Adobe 系"
 - **安全优先**：默认 dry-run、删除走回收站（可恢复）、系统目录白名单、风险四级分级
+- **工作站体检**：识别 AI coding 场景下的内存、C 盘、NVMe、Docker/WSL、浏览器和 IDE 负载瓶颈
+- **升级前核验**：不会臆测 M.2 插槽、内存上限、显卡空间或电源功率；会提示查主板/整机手册
 - **LLM 兜底**：完全陌生的超大目录可调 LLM 智能判断（可选，不配 key 则纯规则模式）
-- **全流程可视化**：rich 美化的扫描报告、清理建议、前后对比
+- **全流程可视化**：TUI 展示 Cleanup 和 Doctor，CLI 使用 rich 美化扫描报告、清理建议、前后对比
 
 ## 📦 安装
 
 普通用户推荐下载 Windows release zip，解压后直接运行：
 
 ```powershell
+.\tidyc.exe          # 直接进入 TUI；双击 tidyc.exe 也是这个体验
 .\tidyc.exe --help
 .\tidyc.exe doctor
 .\tidyc.exe scan
-.\tidyc.exe tui
 ```
 
 无需预先安装 Python。维护者可按 [release packaging](docs/release.md) 构建 zip。
@@ -62,7 +70,8 @@ cd TidyC
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -e .
-tidyc --help
+tidyc                 # 启动 TUI
+tidyc --help          # 查看命令行子命令
 ```
 
 如果不使用虚拟环境，在 Windows 上建议安装到用户目录，避免写入系统 Python 的 `Scripts` 目录失败：
@@ -93,6 +102,9 @@ set LLM_MODEL=deepseek-chat
 ## 🚀 使用
 
 ```bash
+# 直接启动 TUI：包含 Cleanup 和 Doctor 两个页面
+tidyc
+
 # 0. AI coding 工作站体检：评估性能瓶颈和升级优先级
 tidyc doctor
 
@@ -194,9 +206,10 @@ tidyc tui
 
 ## 🖥️ TUI
 
-第四阶段提供了 Textual TUI：
+TUI 是普通用户的主入口。下载 release 后可双击 `tidyc.exe`，命令行也可以直接运行：
 
 ```bash
+tidyc
 tidyc tui
 tidyc tui --min-size 200
 tidyc tui --restore-point

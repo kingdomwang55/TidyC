@@ -66,6 +66,11 @@ Copy-Item "docs\recovery.md" (Join-Path $PackageDir "docs\recovery.md") -Force
 TidyC $Version
 
 Quick start:
+  Double-click tidyc.exe to open the TUI.
+  双击 tidyc.exe 直接打开 TUI。
+
+Terminal:
+  .\tidyc.exe
   .\tidyc.exe --version
   .\tidyc.exe doctor
   .\tidyc.exe scan

@@ -19,9 +19,11 @@ This project follows a pragmatic pre-1.0 changelog. Dates use ISO format.
 - `tidyc` console command and `--version` support.
 - Windows release packaging with PyInstaller spec, build script, and release documentation.
 - `doctor` command for AI coding workstation assessment, hardware upgrade planning, and optional LLM summary.
+- No-argument `tidyc` / `tidyc.exe` startup opens the TUI for lower-friction use.
 
 ### Changed
 
+- README and user docs now position TidyC as an AI coding workstation doctor plus C drive governance tool.
 - Deletion refuses to run if `send2trash` is unavailable.
 - Backup directories are classified as `medium` risk.
 - Shell command execution avoids `shell=True`.

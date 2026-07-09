@@ -411,6 +411,28 @@ def test_cli_version_option():
     assert main.__version__ in result.output
 
 
+def test_cli_no_args_launches_tui():
+    """无参数启动应进入 TUI，方便双击 exe 和直接运行 tidyc。"""
+    from click.testing import CliRunner
+    import main
+
+    calls = []
+    old_launch_tui = main._launch_tui
+    try:
+        main._launch_tui = lambda config, min_size=50, restore_point=False: calls.append({
+            "config": config,
+            "min_size": min_size,
+            "restore_point": restore_point,
+        })
+        result = CliRunner().invoke(main.cli, [])
+        assert result.exit_code == 0, result.output
+        assert len(calls) == 1
+        assert calls[0]["min_size"] == 50
+        assert calls[0]["restore_point"] is False
+    finally:
+        main._launch_tui = old_launch_tui
+
+
 def test_match_migration_candidate_does_not_size_all_candidates():
     """迁移前进程匹配不应调用 Migrator.list_candidates 触发慢速大小统计。"""
     import main

@@ -3,6 +3,18 @@
 `tidyc doctor` evaluates whether the current Windows machine is suitable for
 intensive AI coding and what to optimize before buying a new PC.
 
+## Why this exists / 为什么做这个
+
+TidyC started from a common Windows developer problem: the machine is not
+obviously low-end, but intensive AI coding still feels laggy once Cursor or VS
+Code, JetBrains IDEs, Chrome, Docker, WSL, package managers, and build tools run
+together. Buying a new AI-era PC can be expensive, so the first useful step is a
+local, evidence-based assessment of the current machine.
+
+TidyC 的 Doctor 不是跑分工具，也不是硬件销售建议。它的目标是帮用户判断：
+当前电脑还有哪些低成本优化空间，哪些瓶颈值得升级，购买内存、NVMe SSD、
+独立显卡或电源之前还需要查哪些主板/整机资料。
+
 ## Goals
 
 - Identify likely bottlenecks for Cursor/VS Code, JetBrains IDEs, Chrome,
@@ -49,10 +61,14 @@ The tool must not invent:
 ## Command
 
 ```powershell
+tidyc
 tidyc doctor
 tidyc doctor --json > doctor-report.json
 tidyc doctor --with-llm
 ```
+
+`tidyc` without arguments opens the TUI, where the Doctor tab shows the same
+workstation assessment in a lower-friction interface.
 
 `--with-llm` is optional and uses the configured OpenAI-compatible provider. The
 local rule-based report is always generated first; the LLM only summarizes from

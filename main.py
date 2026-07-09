@@ -3,6 +3,8 @@
 """TidyC: AI 驱动的 C 盘智能清理与迁移工具。
 
 用法:
+  tidyc                       # 启动 TUI（双击 exe 也是这个入口）
+  tidyc doctor                # AI coding 工作站体检
   tidyc scan                  # 扫描并出报告
   tidyc analyze               # 扫描 + 分析，出清理建议（dry-run）
   tidyc clean                 # 交互式确认执行清理
@@ -130,14 +132,32 @@ def _match_migration_candidate(source: str, target_drive: str) -> dict | None:
     return None
 
 
-@click.group()
+def _launch_tui(config: dict, min_size: int = 50, restore_point: bool = False) -> None:
+    try:
+        from tui.app import run_tui
+    except ImportError as e:
+        if getattr(sys, "frozen", False):
+            raise click.ClickException(
+                f"TUI runtime module missing in packaged executable: {e}. "
+                "Please download a newer release or rebuild the package."
+            )
+        raise click.ClickException(
+            f"未安装 TUI 依赖: {e}. 请运行 pip install -r requirements.txt"
+        )
+    run_tui(config=config, min_size=min_size, restore_point=restore_point)
+
+
+@click.group(invoke_without_command=True)
 @click.option("--verbose", is_flag=True, help="显示详细日志")
 @click.version_option(__version__, "--version", "-V", prog_name=APP_NAME)
-def cli(verbose):
+@click.pass_context
+def cli(ctx, verbose):
     """TidyC: AI 驱动的 C 盘智能清理与迁移工具。"""
     config = _load_config()
     log_file = ((config.get("safety") or {}).get("log_file", "cleanup.log")) if config else "cleanup.log"
     setup_logging(log_file)
+    if ctx.invoked_subcommand is None:
+        _launch_tui(config)
 
 
 @cli.command()
@@ -391,18 +411,7 @@ def self_check():
 @click.option("--restore-point", is_flag=True, help="真正执行前尝试创建系统还原点")
 def tui(min_size, restore_point):
     """启动 Textual TUI 安全驾驶舱。"""
-    try:
-        from tui.app import run_tui
-    except ImportError as e:
-        if getattr(sys, "frozen", False):
-            raise click.ClickException(
-                f"TUI runtime module missing in packaged executable: {e}. "
-                "Please download a newer release or rebuild the package."
-            )
-        raise click.ClickException(
-            f"未安装 TUI 依赖: {e}. 请运行 pip install -r requirements.txt"
-        )
-    run_tui(config=_load_config(), min_size=min_size, restore_point=restore_point)
+    _launch_tui(config=_load_config(), min_size=min_size, restore_point=restore_point)
 
 
 @cli.command()

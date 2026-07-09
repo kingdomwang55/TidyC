@@ -17,10 +17,12 @@ tidyc-0.1.0-windows-x64.zip
 └── config.example.yaml
 ```
 
-`tidyc.exe` is a console application. It supports the same commands as the Python
-entry point:
+`tidyc.exe` is a console application. Double-clicking it opens the TUI, which is
+the recommended entry point for ordinary users. It also supports the same
+commands as the Python entry point:
 
 ```powershell
+.\tidyc.exe
 .\tidyc.exe --version
 .\tidyc.exe doctor
 .\tidyc.exe scan
@@ -83,9 +85,13 @@ Publishing checklist:
 ```powershell
 .\dist\tidyc-0.1.0-windows-x64\tidyc.exe --version
 .\dist\tidyc-0.1.0-windows-x64\tidyc.exe validate-rules
+.\dist\tidyc-0.1.0-windows-x64\tidyc.exe self-check
 .\dist\tidyc-0.1.0-windows-x64\tidyc.exe doctor --json > doctor-report.json
 .\dist\tidyc-0.1.0-windows-x64\tidyc.exe analyze --json > plan.json
 ```
+
+Do not run the no-argument command in unattended CI because it intentionally
+opens the interactive TUI.
 
 ## Optional LLM config
 

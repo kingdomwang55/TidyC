@@ -1,8 +1,16 @@
 # TUI user guide
 
-Start the TUI:
+TUI 是 TidyC 的默认用户界面。下载 release zip 后，双击 `tidyc.exe`
+即可打开；在命令行里直接运行 `tidyc` 也会进入同一个界面。
+
+The TUI is the default user interface for TidyC. In the Windows release zip,
+double-click `tidyc.exe` to open it. From a terminal, running `tidyc` without
+arguments opens the same interface.
+
+Start the TUI from a terminal:
 
 ```bash
+tidyc
 tidyc tui
 ```
 
