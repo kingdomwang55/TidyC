@@ -1,0 +1,113 @@
+# Release packaging
+
+TidyC can be shipped as a Windows executable so users do not need to install
+Python or project dependencies first.
+
+## Release shape
+
+The first supported release format is a Windows x64 zip:
+
+```text
+tidyc-0.1.0-windows-x64.zip
+├── tidyc.exe
+├── QUICKSTART.txt
+├── README.md
+├── LICENSE
+├── SECURITY.md
+└── config.example.yaml
+```
+
+`tidyc.exe` is a console application. It supports the same commands as the Python
+entry point:
+
+```powershell
+.\tidyc.exe --version
+.\tidyc.exe doctor
+.\tidyc.exe scan
+.\tidyc.exe analyze
+.\tidyc.exe tui
+```
+
+Rules, PowerShell scanner scripts, and docs are bundled into the executable.
+Plans and audit logs are written to the current working directory.
+
+## Build on Windows
+
+From the repository root:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\release\build-windows.ps1
+```
+
+The script runs tests, installs release dependencies, builds with PyInstaller,
+and writes:
+
+```text
+dist\tidyc-<version>-windows-x64.zip
+```
+
+To skip tests during local iteration:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\release\build-windows.ps1 -SkipTests
+```
+
+## Build in GitHub Actions
+
+The repository includes `.github/workflows/release.yml`.
+
+It runs on:
+
+- manual `workflow_dispatch`
+- tag pushes matching `v*`
+
+The workflow:
+
+1. installs Python 3.11 and the project in editable mode;
+2. runs `compileall`, `tests/test_rules.py`, and `tidyc validate-rules`;
+3. runs `scripts\release\build-windows.ps1 -SkipTests`;
+4. uploads `dist\tidyc-*-windows-x64.zip` as the `tidyc-windows-x64`
+   workflow artifact.
+
+Publishing checklist:
+
+1. Update `CHANGELOG.md`.
+2. Update `pyproject.toml` version.
+3. Run `python tests/test_rules.py`.
+4. Run `tidyc validate-rules`.
+5. Create and push a tag, for example `v0.1.0`.
+6. Download the workflow artifact and smoke-test it on a Windows machine.
+
+## Smoke test a built exe
+
+```powershell
+.\dist\tidyc-0.1.0-windows-x64\tidyc.exe --version
+.\dist\tidyc-0.1.0-windows-x64\tidyc.exe validate-rules
+.\dist\tidyc-0.1.0-windows-x64\tidyc.exe doctor --json > doctor-report.json
+.\dist\tidyc-0.1.0-windows-x64\tidyc.exe analyze --json > plan.json
+```
+
+## Optional LLM config
+
+The executable runs locally by default. To enable LLM support, copy:
+
+```text
+config.example.yaml
+```
+
+to:
+
+```text
+config.yaml
+```
+
+next to `tidyc.exe` or in the current working directory, then fill in the model
+provider settings.
+
+## Notes and limitations
+
+- Windows Defender or SmartScreen may warn on unsigned executables. Code signing
+  is a future release-hardening step.
+- The package is intentionally console-based. A GUI installer can come later.
+- Build the Windows package on Windows so PowerShell scanner behavior can be
+  smoke-tested before publishing.

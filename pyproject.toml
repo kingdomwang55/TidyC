@@ -1,0 +1,75 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tidyc"
+version = "0.1.0"
+description = "Advisor-first Windows cleanup and AI coding workstation optimizer."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+authors = [
+  { name = "TidyC contributors" }
+]
+keywords = ["windows", "disk-cleanup", "workstation", "ai-coding", "tui", "cli", "appdata", "cache"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: Microsoft :: Windows",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Topic :: System :: Systems Administration",
+  "Topic :: Utilities",
+]
+dependencies = [
+  "click>=8.1",
+  "openai>=1.0",
+  "pyyaml>=6.0",
+  "rich>=13.0",
+  "send2trash>=1.8",
+  "textual>=0.80",
+]
+
+[project.optional-dependencies]
+release = [
+  "pyinstaller>=6.0",
+]
+
+[project.scripts]
+tidyc = "main:cli"
+
+[tool.setuptools]
+py-modules = ["main"]
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["core*", "llm*", "tui*"]
+
+[tool.setuptools.package-data]
+"*" = ["*.yaml", "*.md", "*.ps1"]
+
+[tool.setuptools.data-files]
+"rules" = [
+  "rules/app_signatures.yaml",
+  "rules/heuristic_patterns.yaml",
+  "rules/migration_candidates.yaml",
+  "rules/safe_cleanup.yaml",
+  "rules/contrib/README.md",
+]
+"docs" = [
+  "docs/rule-schema.md",
+  "docs/release.md",
+  "docs/recovery.md",
+  "docs/tui-design.md",
+  "docs/tui-user-guide.md",
+  "docs/workstation-doctor.md",
+]
+"scripts/powershell" = [
+  "scripts/powershell/scan_app.ps1",
+  "scripts/powershell/scan_doctor.ps1",
+  "scripts/powershell/scan_system.ps1",
+]

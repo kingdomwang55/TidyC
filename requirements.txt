@@ -1,0 +1,10 @@
+# TidyC dependencies
+# install: pip install -r requirements.txt
+
+pyyaml>=6.0        # YAML rule config parsing
+send2trash>=1.8    # delete to recycle bin (recoverable)
+rich>=13.0         # terminal pretty output
+openai>=1.0        # LLM client (optional, falls back to rule-only mode)
+click>=8.1         # CLI framework
+textual>=0.80      # terminal user interface
+

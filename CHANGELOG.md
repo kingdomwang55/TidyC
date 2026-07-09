@@ -1,0 +1,33 @@
+# Changelog
+
+All notable changes to this project will be documented here.
+
+This project follows a pragmatic pre-1.0 changelog. Dates use ISO format.
+
+## Unreleased
+
+### Added
+
+- CLI commands for scan, analyze, clean, migrate, run, TUI, and rule validation.
+- Rule ecosystem with built-in rules, contributed rule directory, and schema docs.
+- JSON analysis plans via `analyze --json` and `--plan-file`.
+- Execution plans and JSONL audit logs for cleanup and migration.
+- Textual TUI for selecting and dry-running/executing cleanup actions.
+- Optional Windows restore point creation before real execution.
+- Migration candidate process checks.
+- Tests for rule validation, JSON purity, migration verification, audit logs, and TUI state.
+- `tidyc` console command and `--version` support.
+- Windows release packaging with PyInstaller spec, build script, and release documentation.
+- `doctor` command for AI coding workstation assessment, hardware upgrade planning, and optional LLM summary.
+
+### Changed
+
+- Deletion refuses to run if `send2trash` is unavailable.
+- Backup directories are classified as `medium` risk.
+- Shell command execution avoids `shell=True`.
+
+### Security
+
+- Added recovery hints to audit logs.
+- Added `.gitignore` entries for local logs, config, plans, and audit artifacts.
+

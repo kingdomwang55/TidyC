@@ -1,0 +1,165 @@
+# app_signatures.yaml
+# Known app cleanup signatures - use DETECTORS that scan, not hardcoded paths.
+#
+# Detector types:
+#   path_exists         - path exists (with env vars)
+#   jetbrains_old_versions - scan JetBrains dir, keep latest N per product;
+#                            recently active older versions are skipped
+#   browser_caches      - scan all browser profile dirs for Cache subdirs
+#
+# Note: generic cache/temp/log/upgrade patterns are in heuristic_patterns.yaml
+#       and apply to ALL apps automatically.
+
+rules:
+  # ---- JetBrains IDE 旧版本 ----
+  - id: jetbrains_old_versions
+    name: "JetBrains IDE 旧版本"
+    detector: jetbrains_old_versions
+    scan_path: "${LOCALAPPDATA}/JetBrains"
+    keep_latest: 1
+    active_grace_days: 30
+    action: delete_dir
+    risk: low
+    suggestion: "长期未活跃的旧版本目录；如仍在使用该 IDE 版本请不要删除"
+
+  - id: jetbrains_backup
+    name: "IntelliJ IDEA 旧版备份"
+    detector: path_exists
+    path: "${APPDATA}/JetBrains/IntelliJIdea*-backup"
+    action: delete_dir
+    risk: low
+    suggestion: "IDE 升级备份目录"
+
+  # ---- 包管理器 / 开发工具缓存 ----
+  - id: npm_cache
+    name: "npm 缓存"
+    detector: path_exists
+    path: "${LOCALAPPDATA}/npm-cache"
+    action: shell_cmd
+    cmd: "npm cache clean --force"
+    risk: safe
+    suggestion: "npm 包下载缓存，清理后自动重建"
+
+  - id: pnpm_store
+    name: "pnpm store"
+    detector: path_exists
+    path: "${LOCALAPPDATA}/pnpm/store"
+    action: delete_contents
+    risk: low
+    suggestion: "pnpm 内容寻址包缓存，清理后会重新下载"
+
+  - id: pip_cache
+    name: "pip 缓存"
+    detector: path_exists
+    path: "${LOCALAPPDATA}/pip/Cache"
+    action: shell_cmd
+    cmd: "pip cache purge"
+    risk: safe
+    suggestion: "pip 包缓存"
+
+  - id: uv_cache
+    name: "uv 缓存"
+    detector: path_exists
+    path: "${LOCALAPPDATA}/uv/cache"
+    action: delete_contents
+    risk: low
+    suggestion: "uv 包缓存，清理后会重新下载；离线开发环境请谨慎"
+
+  - id: poetry_cache
+    name: "Poetry 缓存"
+    detector: path_exists
+    path: "${LOCALAPPDATA}/pypoetry/Cache"
+    action: delete_contents
+    risk: low
+    suggestion: "Poetry 包缓存，清理后会重新下载；离线开发环境请谨慎"
+
+  - id: go_build_cache
+    name: "Go 构建缓存"
+    detector: path_exists
+    path: "${LOCALAPPDATA}/go-build"
+    action: shell_cmd
+    cmd: "go clean -cache"
+    risk: safe
+    suggestion: "Go 编译缓存"
+
+  - id: cargo_registry_cache
+    name: "Cargo registry 缓存"
+    detector: path_exists
+    path: "${USERPROFILE}/.cargo/registry/cache"
+    action: delete_contents
+    risk: low
+    suggestion: "Rust Cargo crate 下载缓存，清理后会重新下载；离线开发环境请谨慎"
+
+  - id: cargo_git_cache
+    name: "Cargo git 缓存"
+    detector: path_exists
+    path: "${USERPROFILE}/.cargo/git/db"
+    action: delete_contents
+    risk: low
+    suggestion: "Rust Cargo git 依赖缓存，清理后会重新拉取"
+
+  - id: rustup_downloads
+    name: "rustup 下载缓存"
+    detector: path_exists
+    path: "${USERPROFILE}/.rustup/downloads"
+    action: delete_contents
+    risk: low
+    suggestion: "Rust toolchain 下载缓存，清理后会重新下载"
+
+  # ---- 浏览器缓存（检测器动态扫描所有 profile） ----
+  - id: browser_caches
+    name: "浏览器缓存"
+    detector: browser_caches
+    risk: low
+    action: delete_contents
+    suggestion: "浏览器磁盘缓存；建议关闭浏览器后清理，离线网页数据需确认"
+
+  # ---- Electron 编辑器 / IDE 缓存 ----
+  - id: vscode_cached_vsix
+    name: "VS Code 扩展安装包缓存"
+    detector: path_exists
+    path: "${APPDATA}/Code/CachedExtensionVSIXs"
+    action: delete_contents
+    risk: low
+    suggestion: "VS Code 已下载扩展安装包缓存，清理后不影响已安装扩展"
+
+  - id: cursor_cached_vsix
+    name: "Cursor 扩展安装包缓存"
+    detector: path_exists
+    path: "${APPDATA}/Cursor/CachedExtensionVSIXs"
+    action: delete_contents
+    risk: low
+    suggestion: "Cursor 已下载扩展安装包缓存，清理后不影响已安装扩展"
+
+  - id: vscode_extensions
+    name: "VS Code 扩展目录"
+    detector: path_exists
+    path: "${USERPROFILE}/.vscode/extensions"
+    action: skip
+    risk: medium
+    suggestion: "已安装扩展目录，不建议清理；如空间很大可考虑迁移"
+
+  - id: cursor_extensions
+    name: "Cursor 扩展目录"
+    detector: path_exists
+    path: "${USERPROFILE}/.cursor/extensions"
+    action: skip
+    risk: medium
+    suggestion: "已安装扩展目录，不建议清理；如空间很大可考虑迁移"
+
+  # ---- Tencent / chat clients: mostly migration candidates, only safe caches here ----
+  - id: wechat_update_cache
+    name: "微信更新缓存"
+    detector: path_exists
+    path: "${APPDATA}/Tencent/xwechat/update"
+    action: delete_dir
+    risk: low
+    suggestion: "微信历史更新缓存，删除不影响当前版本"
+
+  - id: wxwork_update_cache
+    name: "企业微信更新缓存"
+    detector: path_exists
+    path: "${APPDATA}/Tencent/WXWork/Update"
+    action: delete_dir
+    risk: low
+    suggestion: "企业微信历史更新缓存，删除不影响当前版本"

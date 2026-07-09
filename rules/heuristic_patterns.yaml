@@ -1,0 +1,49 @@
+# heuristic_patterns.yaml
+# Universal directory name patterns - work for ANY app, not specific software.
+# Applied to children/grandchildren of large AppData directories (2 levels deep).
+# Case-insensitive matching is handled by re.IGNORECASE in analyzer.py.
+
+patterns:
+  # ---- LOW: generic generated-data names; review before deleting ----
+  - id: app_cache
+    name: "应用缓存"
+    name_regex: "^.*(cache|caches|gpucache|shadercache|jcef_cache|cefcache|webkitcache|cachestorage).*$"
+    risk: low
+    action: delete_contents
+    suggestion: "按目录名识别的应用缓存；通常可重建，但请确认不是离线数据或项目数据"
+
+  - id: app_temp
+    name: "应用临时文件"
+    name_regex: "^.*(temp|tmp|stemp|tempfiles).*$"
+    risk: low
+    action: delete_contents
+    suggestion: "按目录名识别的临时文件；建议关闭相关软件后清理"
+
+  - id: app_logs
+    name: "应用日志"
+    name_regex: "^.*(log|logs|corelogs|logging).*$"
+    risk: low
+    action: delete_contents
+    suggestion: "日志文件通常可清理；如正在排查问题请保留"
+
+  - id: crash_reports
+    name: "崩溃报告"
+    name_regex: "^.*(crash|crashpad|crashreport|minidump|crash_dump).*$"
+    risk: low
+    action: delete_contents
+    suggestion: "崩溃报告通常可清理；如需要诊断崩溃请保留"
+
+  # ---- LOW: upgrade/update/backup directories ----
+  - id: upgrade_cache
+    name: "升级/更新缓存"
+    name_regex: "^.*(upgrade|update|updater|installer|patch).*$"
+    risk: low
+    action: delete_dir
+    suggestion: "历史升级安装包缓存，删除不影响当前版本"
+
+  - id: backup_dir
+    name: "备份目录"
+    name_regex: "^.*(backup|bak).*$"
+    risk: medium
+    action: delete_dir
+    suggestion: "备份目录，可能包含用户主动保留的数据，需逐项确认"

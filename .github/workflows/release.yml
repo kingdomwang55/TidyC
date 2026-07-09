@@ -1,0 +1,44 @@
+name: Build Windows Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  windows-release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install project
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[release]"
+
+      - name: Validate source
+        run: |
+          python -m compileall -q .
+          python tests/test_rules.py
+          tidyc validate-rules
+
+      - name: Build Windows zip
+        shell: powershell
+        run: |
+          powershell -ExecutionPolicy Bypass -File scripts\release\build-windows.ps1 -SkipTests
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tidyc-windows-x64
+          path: dist\tidyc-*-windows-x64.zip
+          if-no-files-found: error

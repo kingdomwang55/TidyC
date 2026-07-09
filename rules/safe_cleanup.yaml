@@ -1,0 +1,55 @@
+# safe_cleanup.yaml
+# Conservative cleanup rules for common Windows generated data.
+# These paths are usually rebuildable, but deletion is not zero-risk: users
+# should review the path and close related apps before real execution.
+# 变量: ${LOCALAPPDATA} ${APPDATA} ${USERPROFILE} ${TEMP} ${WINDIR}
+
+rules:
+  - id: user_temp
+    name: "用户临时文件"
+    path: "${LOCALAPPDATA}/Temp"
+    action: delete_contents
+    risk: low
+    suggestion: "用户临时文件，通常可清理；建议先关闭正在安装/运行的软件"
+
+  - id: windows_temp
+    name: "Windows 临时文件"
+    path: "${WINDIR}/Temp"
+    action: delete_contents
+    risk: low
+    suggestion: "系统临时文件，通常可清理；部分正在使用的文件会跳过或失败"
+
+  - id: windows_update_cache
+    name: "Windows 更新缓存"
+    path: "${WINDIR}/SoftwareDistribution/Download"
+    action: delete_contents
+    risk: low
+    suggestion: "Windows 更新下载缓存；如系统正在更新请不要清理"
+
+  - id: prefetch
+    name: "预读取缓存"
+    path: "${WINDIR}/Prefetch"
+    action: delete_contents
+    risk: low
+    suggestion: "预读取缓存会自动重建，但清理后短期可能影响启动/加载速度"
+
+  - id: winre_agent
+    name: "Windows 恢复代理临时文件"
+    path: "C:/$WinREAgent"
+    action: delete_dir
+    risk: low
+    suggestion: "Windows 更新/恢复临时目录；确认没有挂起更新后再清理"
+
+  - id: error_reports
+    name: "Windows 错误报告"
+    path: "${LOCALAPPDATA}/Microsoft/Windows/WER"
+    action: delete_contents
+    risk: low
+    suggestion: "错误报告队列；如需要排查崩溃问题请保留"
+
+  - id: thumbnail_cache
+    name: "缩略图缓存"
+    path: "${LOCALAPPDATA}/Microsoft/Windows/Explorer"
+    action: delete_contents
+    risk: low
+    suggestion: "资源管理器缩略图/图标缓存，Windows 会重建；可能需要关闭资源管理器后清理"

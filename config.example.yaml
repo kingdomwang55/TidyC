@@ -1,0 +1,25 @@
+# TidyC 配置文件
+# 复制为 config.yaml 后按需修改
+
+# LLM 配置（可选，留空则纯规则模式）
+# 兼容 OpenAI API 格式，支持 DeepSeek/通义千问/Ollama 等
+llm:
+  api_key: ""              # 或设环境变量 LLM_API_KEY
+  base_url: ""             # DeepSeek: https://api.deepseek.com ; Ollama: http://localhost:11434/v1
+  model: "deepseek-chat"   # 或设环境变量 LLM_MODEL
+
+# 扫描配置
+scan:
+  min_size_mb: 50          # AppData 目录最小显示阈值
+  deep: false              # 是否深扫 C:\ 顶层（较慢）
+
+# 迁移配置
+migration:
+  target_drive: "D:"       # 默认迁移目标盘
+
+# 安全配置
+safety:
+  dry_run_default: true    # 默认 dry-run（最安全）
+  recycle_bin: true        # 删除走回收站（可恢复）
+  log_file: "cleanup.log"
+

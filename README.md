@@ -1,0 +1,342 @@
+# TidyC
+
+> 面向 Windows 开发者和重度用户的 C 盘空间诊断、清理计划与迁移工具
+
+命令名：`tidyc`。把「扫描 → 分析 → 生成可审计计划 → 人工确认 → 清理/迁移」流程沉淀成可复用的命令行工具。
+
+## 项目定位
+
+这是一个 **advisor-first** 的磁盘空间治理工具：默认只扫描和解释，不会擅自删除。它的目标不是做“全自动清理大师”，而是把 C 盘里可疑的大目录、缓存、日志、升级包、开发工具残留解释清楚，并给出带风险分级的操作计划。
+
+默认行为：
+
+- `scan` / `analyze` 只读，不修改系统。
+- `clean` 默认 dry-run，不加 `--execute` 不会删除。
+- `low` / `medium` / `high` 风险项不会被 `clean -y --execute` 自动执行。
+- LLM 默认关闭；不配置 API key 时不会联网，不会上传路径或目录结构。
+
+## ✨ 核心设计：三层分析架构
+
+不同于"写死路径等匹配"的传统清理工具，本工具采用**数据驱动 + 模式发现**：
+
+```
+扫描发现大目录（ground truth）
+  ↓
+1. 系统路径规则（Windows Temp/Prefetch 等通用系统路径）
+  ↓
+2. 应用签名检测器（JetBrains 旧版、npm/pip 缓存、浏览器多 Profile 扫描）
+  ↓
+3. 启发式模式匹配（任何 app 下名为 cache/temp/log/upgrade/backup 的子目录自动识别）
+  ↓
+4. LLM 兜底（对仍未匹配的大目录调用 AI 分析）
+```
+
+> **这意味着即使工具「不认识」你装的某个软件，只要它有 `cache`/`log`/`upgrade` 等通用命名的子目录，就会被自动发现。**
+
+## ✨ 特性
+
+- **数据驱动，不写死路径**：扫描 → 发现 → 按通用模式分类，不依赖"事先知道你装了腾讯系/Adobe 系"
+- **安全优先**：默认 dry-run、删除走回收站（可恢复）、系统目录白名单、风险四级分级
+- **LLM 兜底**：完全陌生的超大目录可调 LLM 智能判断（可选，不配 key 则纯规则模式）
+- **全流程可视化**：rich 美化的扫描报告、清理建议、前后对比
+
+## 📦 安装
+
+普通用户推荐下载 Windows release zip，解压后直接运行：
+
+```powershell
+.\tidyc.exe --help
+.\tidyc.exe doctor
+.\tidyc.exe scan
+.\tidyc.exe tui
+```
+
+无需预先安装 Python。维护者可按 [release packaging](docs/release.md) 构建 zip。
+
+源码/开发安装：
+
+```powershell
+cd TidyC
+
+# 推荐：隔离虚拟环境
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e .
+tidyc --help
+```
+
+如果不使用虚拟环境，在 Windows 上建议安装到用户目录，避免写入系统 Python 的 `Scripts` 目录失败：
+
+```powershell
+python -m pip install --user -e .
+& "$env:APPDATA\Python\Python310\Scripts\tidyc.exe" --help
+```
+
+如果只想用源码方式临时运行，也可以安装依赖：
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+可选 LLM 增强（不配置则纯规则模式）：
+```bash
+# 复制配置
+copy config.example.yaml config.yaml
+# 编辑 config.yaml 填入 api_key，或设环境变量
+set LLM_API_KEY=sk-xxxx
+set LLM_BASE_URL=https://api.deepseek.com
+set LLM_MODEL=deepseek-chat
+```
+
+兼容 OpenAI API 格式，支持 DeepSeek、通义千问、本地 Ollama 等。
+
+## 🚀 使用
+
+```bash
+# 0. AI coding 工作站体检：评估性能瓶颈和升级优先级
+tidyc doctor
+
+# 输出 JSON 报告，便于归档或发给大模型/他人 review
+tidyc doctor --json > doctor-report.json
+
+# 如果已配置 LLM，可让模型基于本机证据生成综合建议
+tidyc doctor --with-llm
+
+# 1. 扫描系统，查看占用报告
+tidyc scan
+
+# 2. 扫描 + 分析，查看清理建议（dry-run，不执行）
+tidyc analyze
+
+# 输出 JSON 计划，便于审计、归档或接入其他工具
+tidyc analyze --json > plan.json
+
+# 同时保留人类可读报告，并把计划写入文件
+tidyc analyze --plan-file plan.json
+
+# 3. 交互式确认执行清理（默认 dry-run）
+tidyc clean
+# 真正执行：
+tidyc clean --execute
+# 真正执行前自动保存计划和审计日志；也可指定路径：
+tidyc clean --execute --plan-file plans/today.json --audit-file audits/today.jsonl
+# 尝试先创建 Windows 系统还原点：
+tidyc clean --execute --restore-point
+
+# 4. 迁移大目录到 D 盘
+tidyc migrate                      # 列出候选
+tidyc migrate --source "C:\..." --execute
+tidyc migrate --source "C:\..." --execute --restore-point
+
+# 5. 全流程一键运行
+tidyc run --execute
+
+# 6. 校验规则文件（贡献规则前必跑）
+tidyc validate-rules
+
+# 7. 启动 TUI 安全驾驶舱
+tidyc tui
+```
+
+## 🛡️ 安全机制
+
+| 机制 | 说明 |
+|------|------|
+| **dry-run 默认** | 不加 `--execute` 只预览不删除 |
+| **回收站删除** | 用 `send2trash`，删错可从回收站恢复 |
+| **系统白名单** | `C:\Windows`、`Program Files`、`ProgramData` 等永不触碰 |
+| **风险分级** | safe / low / medium / high；safe 仅表示可控清理命令，不等于零风险 |
+| **操作日志** | 全程记录到 `cleanup.log` |
+| **执行计划** | `clean` / `run` / `migrate --source` 执行前自动保存 JSON 计划 |
+| **审计日志** | 执行后保存 JSONL，记录每个 action、结果、恢复提示 |
+| **迁移可回滚** | 复制→校验→建链接→删原目录，任一步失败自动回滚 |
+| **迁移前进程检查** | 规则可声明 `processes`，如 VS Code、微信、Docker、WSL 运行中会阻止迁移 |
+| **系统还原点** | `--restore-point` 尝试调用 Windows `Checkpoint-Computer` |
+
+## 📄 计划文件
+
+`analyze --json`、`analyze --plan-file`，以及执行命令的 `--plan-file` 会生成 JSON 计划，包含：
+
+- `summary`：建议项数量、预计释放空间、风险分布、来源分布
+- `scan`：本次扫描到的系统、磁盘、目录、进程摘要
+- `actions`：每条建议的路径、大小、风险、动作、来源、说明
+
+计划文件用于审计和复现分析结果。当前版本不会直接从计划文件执行清理；执行前仍会重新扫描，避免对过期路径做危险操作。
+
+执行命令如果没有传 `--plan-file`，会自动写入：
+
+- `plans/clean-plan-YYYYMMDD-HHMMSS.json`
+- `plans/run-plan-YYYYMMDD-HHMMSS.json`
+- `plans/migrate-plan-YYYYMMDD-HHMMSS.json`
+
+## 🧾 审计日志与恢复线索
+
+`clean`、`run`、`migrate --source` 会写 JSONL 审计日志。未指定 `--audit-file` 时自动写入：
+
+- `audits/clean-audit-YYYYMMDD-HHMMSS.jsonl`
+- `audits/run-audit-YYYYMMDD-HHMMSS.jsonl`
+- `audits/migrate-audit-YYYYMMDD-HHMMSS.jsonl`
+
+审计日志会记录：
+
+- 执行前计划文件路径
+- 每条 action 的成功、失败、跳过或 dry-run 结果
+- 删除项的原始路径和“从回收站恢复”的提示
+- 迁移成功后的 source link、target path 和手动 undo 提示
+- 执行汇总
+
+当前版本没有自动 `undo` 命令，但日志会保留恢复线索：
+
+- 清理删除：打开 Windows 回收站，按审计日志中的 `original_path` / `original_paths` 恢复。
+- 迁移恢复：关闭相关软件，删除 source 位置的符号链接，把 target 目录移动回 source。
+
+详细恢复步骤见 [恢复指南 / Recovery guide](docs/recovery.md)。
+
+## 🖥️ TUI
+
+第四阶段提供了 Textual TUI：
+
+```bash
+tidyc tui
+tidyc tui --min-size 200
+tidyc tui --restore-point
+```
+
+TUI 包含两个页面：
+
+- **Cleanup**：表格展示路径、大小、风险、原因、操作；
+- **Doctor**：展示 AI coding 工作站评分、瓶颈证据、软件优化和硬件升级建议。
+
+Cleanup 支持：
+
+- 勾选 / 取消勾选 action；
+- 显示已选项预计释放空间；
+- 支持选中当前行；
+- 支持取消当前行和取消全部选择；
+- 一键选择 safe 项；
+- dry-run 或真实执行；
+- 自动写计划文件和审计日志。
+
+Doctor 支持：
+
+- `F5` 或按钮运行体检；
+- 表格展示 severity/category/title/evidence；
+- 右侧展示整机、CPU、内存、C 盘、NVMe 等关键证据；
+- 展示下一步行动、预算分层、购买前需核验事项和暂不建议动作；
+- 保存 JSON 报告。
+
+文档：
+
+- [TUI design](docs/tui-design.md)
+- [TUI user guide](docs/tui-user-guide.md)
+
+## 🧯 系统还原点
+
+真正执行前可加：
+
+```bash
+tidyc clean --execute --restore-point
+tidyc run --execute --restore-point
+tidyc migrate --source "C:\..." --execute --restore-point
+```
+
+这会尝试调用 Windows `Checkpoint-Computer`。它通常需要管理员权限，并且要求系统保护已启用。创建失败时工具会记录错误，但不会自动替你修改系统保护设置。
+
+系统还原点由 Windows System Restore / VSS 管理，工具不能指定保存到哪个磁盘。它适合在系统设置、驱动、注册表或已安装程序异常时作为兜底回滚；如果只是误删清理项，优先按审计日志从 Windows 回收站恢复。完整步骤见 [恢复指南 / Recovery guide](docs/recovery.md)。
+
+## 🔐 隐私与联网
+
+- 默认纯本地运行，不联网。
+- PowerShell 扫描结果只在本机进程内使用。
+- 只有配置 `config.yaml` 或 `LLM_API_KEY` 后，LLM 兜底才会启用。
+- 启用 LLM 前请确认你接受把目录路径、大小和有限子目录名发送给配置的模型服务。
+- 建议开源使用时默认保持 LLM 关闭。
+
+## 📁 项目结构
+
+```
+TidyC/
+├── main.py                 # CLI 入口
+├── config.example.yaml     # 配置模板
+├── requirements.txt
+├── core/
+│   ├── scanner.py          # 扫描（调 PowerShell，JSON 走文件规避 GBK）
+│   ├── analyzer.py         # 三层分析：规则 + 启发式 + LLM
+│   ├── cleaner.py          # 清理执行（dry-run + 回收站）
+│   ├── migrator.py         # 迁移（复制→校验→符号链接→回滚）
+│   ├── reporter.py         # rich 美化报告
+│   ├── safety.py           # 风险分级 + 白名单 + 日志
+│   └── models.py           # 数据模型
+├── llm/
+│   ├── client.py           # OpenAI 兼容客户端（无 key 降级）
+│   └── prompts.py          # prompt 模板
+├── rules/
+│   ├── safe_cleanup.yaml   # 系统路径规则（Windows Temp 等）
+│   ├── app_signatures.yaml # 应用签名检测器（JetBrains/npm/浏览器）
+│   ├── heuristic_patterns.yaml  # 通用模式（cache/temp/log/upgrade/backup）
+│   └── migration_candidates.yaml  # 迁移候选建议
+├── scripts/powershell/     # Windows 扫描引擎
+│   ├── scan_system.ps1
+│   └── scan_app.ps1
+└── tests/
+    └── test_rules.py       # 8 个单测
+```
+
+## 📝 扩展规则
+
+规则 schema 文档见 [docs/rule-schema.md](docs/rule-schema.md)。
+
+贡献规则建议流程：
+
+1. 优先判断能否用 `heuristic_patterns.yaml` 的通用模式解决。
+2. 特定软件才加入 `app_signatures.yaml` 或 `migration_candidates.yaml`。
+3. 社区/实验性规则先放到 `rules/contrib/`。
+4. 运行 `tidyc validate-rules`。
+5. 涉及新检测器逻辑时补测试。
+
+**添加通用模式**（推荐，对所有 app 生效）——编辑 `rules/heuristic_patterns.yaml`：
+```yaml
+- id: thumbnail_cache
+  name: "缩略图缓存"
+  name_regex: "^(?i).*(thumbcache|iconcache).*$"
+  risk: low
+  action: delete_contents
+  suggestion: "缩略图缓存，通常可重建；清理前请确认"
+```
+
+**添加应用签名**（特定软件的特殊清理逻辑）——编辑 `rules/app_signatures.yaml`：
+```yaml
+- id: my_app_old_data
+  name: "MyApp 旧数据"
+  detector: path_exists
+  path: "${LOCALAPPDATA}/MyApp/old_data"
+  action: delete_dir
+  risk: low
+  suggestion: "MyApp 升级前的旧数据"
+```
+
+变量：`${LOCALAPPDATA}` `${APPDATA}` `${USERPROFILE}` `${WINDIR}` `${TEMP}`
+
+## 已覆盖的软件 / 场景
+
+| 类别 | 覆盖 |
+|---|---|
+| IDE / 编辑器 | JetBrains 旧版本、VS Code、Cursor |
+| 浏览器 | Chrome、Edge、Brave、Firefox profile 缓存 |
+| 聊天 / 协作 | 微信更新缓存、企业微信更新缓存、微信/企业微信迁移候选 |
+| 容器 / Linux | Docker Desktop 迁移候选、WSL distro 迁移候选 |
+| JS 包管理 | npm、pnpm |
+| Python 包管理 | pip、uv、Poetry |
+| Go | Go build cache、GOPATH 迁移候选 |
+| Rust | Cargo registry/git cache、rustup downloads、Cargo/rustup 迁移候选 |
+
+## ⚠️ 注意
+
+- 仅支持 Windows（依赖 PowerShell）
+- 创建符号链接需管理员权限（迁移功能）
+- 迁移前请关闭对应软件
+- 首次使用建议先用 `scan` 和 `analyze` 预览，确认无误再 `--execute`
+- `backup` / `bak` 等备份目录会被标为 `medium`，需要逐项确认
+- 删除依赖 `send2trash` 进入回收站；依赖缺失时工具会拒绝删除，不会永久删除
+- `--restore-point` 依赖 Windows 系统保护配置；失败时请手动创建还原点或继续使用 dry-run 计划审计
+

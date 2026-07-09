@@ -1,0 +1,94 @@
+param(
+    [string]$Version = "",
+    [switch]$SkipTests
+)
+
+$ErrorActionPreference = "Stop"
+
+function Invoke-Native {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$FilePath,
+
+        [Parameter(ValueFromRemainingArguments = $true)]
+        [string[]]$Arguments
+    )
+
+    & $FilePath @Arguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "Command failed with exit code ${LASTEXITCODE}: $FilePath $($Arguments -join ' ')"
+    }
+}
+
+$Root = Resolve-Path (Join-Path $PSScriptRoot "..\..")
+Set-Location $Root
+$VenvDir = Join-Path $Root ".release-venv"
+$Python = Join-Path $VenvDir "Scripts\python.exe"
+$TidyC = Join-Path $VenvDir "Scripts\tidyc.exe"
+
+if (-not $Version) {
+    $PyProject = Get-Content "pyproject.toml" -Raw
+    if ($PyProject -notmatch '(?m)^version\s*=\s*"([^"]+)"') {
+        throw "Unable to read project version from pyproject.toml"
+    }
+    $Version = $Matches[1]
+}
+
+if (-not (Test-Path $Python)) {
+    Invoke-Native python -m venv $VenvDir
+}
+
+Invoke-Native $Python -m pip install --upgrade pip
+Invoke-Native -FilePath $Python -Arguments @("-m", "pip", "install", "-e", ".[release]")
+
+if (-not $SkipTests) {
+    Invoke-Native $Python -m compileall -q .
+    Invoke-Native $Python tests/test_rules.py
+    Invoke-Native $TidyC validate-rules
+}
+
+Remove-Item -Recurse -Force build, dist -ErrorAction SilentlyContinue
+Invoke-Native $Python -m PyInstaller --clean --noconfirm packaging/tidyc.spec
+
+$PackageName = "tidyc-$Version-windows-x64"
+$PackageDir = Join-Path "dist" $PackageName
+New-Item -ItemType Directory -Force $PackageDir | Out-Null
+
+Copy-Item "dist\tidyc.exe" (Join-Path $PackageDir "tidyc.exe") -Force
+Copy-Item "README.md" $PackageDir -Force
+Copy-Item "LICENSE" $PackageDir -Force
+Copy-Item "SECURITY.md" $PackageDir -Force
+Copy-Item "config.example.yaml" $PackageDir -Force
+New-Item -ItemType Directory -Force (Join-Path $PackageDir "docs") | Out-Null
+Copy-Item "docs\recovery.md" (Join-Path $PackageDir "docs\recovery.md") -Force
+
+@"
+TidyC $Version
+
+Quick start:
+  .\tidyc.exe --version
+  .\tidyc.exe doctor
+  .\tidyc.exe scan
+  .\tidyc.exe analyze
+  .\tidyc.exe tui
+
+Real cleanup is dry-run by default. Use --execute only after reviewing the plan.
+
+Recovery / 恢复:
+  See docs\recovery.md. / 查看 docs\recovery.md。
+  Cleanup deletion goes to Windows Recycle Bin. / 清理删除项会进入 Windows 回收站。
+  --restore-point uses Windows System Restore / VSS. / --restore-point 使用 Windows 系统还原 / VSS。
+
+Optional:
+  Copy config.example.yaml to config.yaml next to tidyc.exe to enable LLM settings.
+"@ | Set-Content -Encoding UTF8 (Join-Path $PackageDir "QUICKSTART.txt")
+
+$ZipPath = Join-Path "dist" "$PackageName.zip"
+Remove-Item $ZipPath -Force -ErrorAction SilentlyContinue
+Compress-Archive -Path (Join-Path $PackageDir "*") -DestinationPath $ZipPath
+
+Write-Host "Built release package:"
+Write-Host "  $ZipPath"
+Write-Host ""
+Write-Host "Smoke test:"
+Write-Host "  .\$PackageDir\tidyc.exe --version"

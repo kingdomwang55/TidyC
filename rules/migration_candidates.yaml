@@ -1,0 +1,102 @@
+# migration_candidates.yaml
+# Migration candidate suggestions.
+# These are COMMON patterns that users often want to move to another drive.
+# The 'migrate' command also lists ALL large AppData dirs as potential candidates,
+# not just the ones defined here.
+
+candidates:
+  - id: vscode_extensions
+    name: "VS Code 扩展目录"
+    source: "${USERPROFILE}/.vscode/extensions"
+    target_pattern: "${TARGET_DRIVE}/Migrated/VSCode/extensions"
+    risk: medium
+    suggestion: "已安装扩展目录，迁移前请关闭 VS Code"
+    processes: ["Code.exe"]
+
+  - id: cursor_extensions
+    name: "Cursor 扩展目录"
+    source: "${USERPROFILE}/.cursor/extensions"
+    target_pattern: "${TARGET_DRIVE}/Migrated/Cursor/extensions"
+    risk: medium
+    suggestion: "已安装扩展目录，迁移前请关闭 Cursor"
+    processes: ["Cursor.exe"]
+
+  - id: wechat_xwechat_data
+    name: "微信 xwechat 数据"
+    source: "${APPDATA}/Tencent/xwechat"
+    target_pattern: "${TARGET_DRIVE}/Migrated/Tencent/xwechat"
+    risk: medium
+    suggestion: "微信数据目录，迁移前请关闭微信并确认聊天记录位置"
+    confirm_required: true
+    processes: ["WeChat.exe", "Weixin.exe"]
+
+  - id: wxwork_data
+    name: "企业微信数据"
+    source: "${APPDATA}/Tencent/WXWork"
+    target_pattern: "${TARGET_DRIVE}/Migrated/Tencent/WXWork"
+    risk: medium
+    suggestion: "企业微信数据目录，迁移前请关闭企业微信"
+    confirm_required: true
+    processes: ["WXWork.exe"]
+
+  - id: docker_desktop_data
+    name: "Docker Desktop 数据"
+    source: "${LOCALAPPDATA}/Docker"
+    target_pattern: "${TARGET_DRIVE}/Migrated/Docker"
+    risk: medium
+    suggestion: "Docker Desktop 本地数据，迁移前请停止 Docker Desktop"
+    confirm_required: true
+    processes: ["Docker Desktop.exe", "com.docker.backend.exe"]
+
+  - id: wsl_packages
+    name: "WSL 发行版数据"
+    source: "${LOCALAPPDATA}/Packages/*Linux*/LocalState"
+    target_pattern: "${TARGET_DRIVE}/Migrated/WSL"
+    risk: medium
+    suggestion: "WSL distro 数据，迁移前请运行 wsl --shutdown"
+    confirm_required: true
+    processes: ["wsl.exe", "wslhost.exe"]
+
+  - id: msys64
+    name: "MSYS2 开发环境"
+    source: "C:/msys64"
+    target_pattern: "${TARGET_DRIVE}/msys64"
+    risk: medium
+    suggestion: "MSYS2 环境，迁移后需更新 PATH"
+    confirm_required: true
+    processes: ["mintty.exe", "bash.exe", "pacman.exe"]
+
+  - id: python_packages
+    name: "Python 用户包"
+    source: "${LOCALAPPDATA}/Programs/Python"
+    target_pattern: "${TARGET_DRIVE}/PythonUser"
+    risk: medium
+    suggestion: "Python 用户安装目录，迁移后需更新 PATH"
+
+  - id: minikube
+    name: "Minikube 数据"
+    source: "C:/minikube"
+    target_pattern: "${TARGET_DRIVE}/minikube"
+    risk: medium
+    suggestion: "Minikube 虚拟机数据"
+
+  - id: go_path
+    name: "Go 用户包"
+    source: "${USERPROFILE}/go"
+    target_pattern: "${TARGET_DRIVE}/go"
+    risk: low
+    suggestion: "Go 全局包目录"
+
+  - id: cargo_home
+    name: "Cargo 用户目录"
+    source: "${USERPROFILE}/.cargo"
+    target_pattern: "${TARGET_DRIVE}/Migrated/Rust/cargo"
+    risk: medium
+    suggestion: "Rust Cargo 用户目录，迁移后需设置 CARGO_HOME"
+
+  - id: rustup_home
+    name: "rustup 工具链目录"
+    source: "${USERPROFILE}/.rustup"
+    target_pattern: "${TARGET_DRIVE}/Migrated/Rust/rustup"
+    risk: medium
+    suggestion: "Rust 工具链目录，迁移后需设置 RUSTUP_HOME"
