@@ -48,6 +48,19 @@ APP_NAME = "tidyc"
 FALLBACK_VERSION = "0.1.0"
 
 
+def _configure_stdio() -> None:
+    """Prefer UTF-8 console output on Windows runners and redirected logs."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
+
+_configure_stdio()
+
+
 def _package_version() -> str:
     try:
         return metadata.version(PACKAGE_NAME)
