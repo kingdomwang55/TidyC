@@ -20,6 +20,7 @@ This project follows a pragmatic pre-1.0 changelog. Dates use ISO format.
 - Windows release packaging with PyInstaller spec, build script, and release documentation.
 - `doctor` command for AI coding workstation assessment, hardware upgrade planning, and optional LLM summary.
 - No-argument `tidyc` / `tidyc.exe` startup opens the TUI for lower-friction use.
+- Release smoke test probe for the no-argument packaged TUI entry point.
 
 ### Changed
 
@@ -27,6 +28,10 @@ This project follows a pragmatic pre-1.0 changelog. Dates use ISO format.
 - Deletion refuses to run if `send2trash` is unavailable.
 - Backup directories are classified as `medium` risk.
 - Shell command execution avoids `shell=True`.
+
+### Fixed
+
+- Packaged exe startup failures opened by double-click now pause with an error message instead of closing immediately.
 
 ### Security
 

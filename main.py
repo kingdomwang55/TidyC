@@ -47,7 +47,7 @@ from llm.client import LLMClient
 
 PACKAGE_NAME = "tidyc"
 APP_NAME = "tidyc"
-FALLBACK_VERSION = "0.1.0"
+FALLBACK_VERSION = "0.1.1"
 
 
 def _configure_stdio() -> None:
@@ -64,6 +64,11 @@ _configure_stdio()
 
 
 def _package_version() -> str:
+    pyproject = Path(__file__).resolve().parent / "pyproject.toml"
+    if pyproject.exists():
+        for line in pyproject.read_text(encoding="utf-8").splitlines():
+            if line.strip().startswith("version"):
+                return line.split("=", 1)[1].strip().strip('"')
     try:
         return metadata.version(PACKAGE_NAME)
     except metadata.PackageNotFoundError:
@@ -84,6 +89,22 @@ def _load_config() -> dict:
         except yaml.YAMLError as e:
             click.secho(f"[!] 配置文件解析失败，使用默认配置: {e}", fg="yellow", err=True)
     return {}
+
+
+def _should_pause_on_frozen_startup_failure(exit_code) -> bool:
+    return (
+        getattr(sys, "frozen", False)
+        and len(sys.argv) == 1
+        and exit_code not in (0, None)
+        and os.environ.get("TIDYC_NO_ERROR_PAUSE") != "1"
+    )
+
+
+def _pause_on_frozen_startup_failure() -> None:
+    try:
+        input("\nTidyC failed to start. Press Enter to close this window...")
+    except Exception:
+        pass
 
 
 def _make_analyzer(config: dict, quiet: bool = False) -> RuleAnalyzer:
@@ -144,6 +165,9 @@ def _launch_tui(config: dict, min_size: int = 50, restore_point: bool = False) -
         raise click.ClickException(
             f"未安装 TUI 依赖: {e}. 请运行 pip install -r requirements.txt"
         )
+    if os.environ.get("TIDYC_PROBE_TUI_LAUNCH") == "1":
+        click.echo("default TUI launch probe passed")
+        return
     run_tui(config=config, min_size=min_size, restore_point=restore_point)
 
 
@@ -464,4 +488,14 @@ def run(min_size, yes, execute, plan_file, audit_file, restore_point):
 
 
 if __name__ == "__main__":
-    cli()
+    try:
+        cli()
+    except SystemExit as e:
+        if _should_pause_on_frozen_startup_failure(e.code):
+            _pause_on_frozen_startup_failure()
+        raise
+    except Exception as e:
+        if _should_pause_on_frozen_startup_failure(1):
+            click.echo(f"Unexpected startup error: {e}", err=True)
+            _pause_on_frozen_startup_failure()
+        raise

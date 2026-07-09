@@ -96,6 +96,13 @@ $ExePath = Join-Path $PackageDir "tidyc.exe"
 Invoke-Native -FilePath $ExePath -Arguments @("--version")
 Invoke-Native -FilePath $ExePath -Arguments @("validate-rules")
 Invoke-Native -FilePath $ExePath -Arguments @("self-check")
+$env:TIDYC_PROBE_TUI_LAUNCH = "1"
+try {
+    Invoke-Native -FilePath $ExePath -Arguments @()
+}
+finally {
+    Remove-Item Env:\TIDYC_PROBE_TUI_LAUNCH -ErrorAction SilentlyContinue
+}
 
 Write-Host "Built release package:"
 Write-Host "  $ZipPath"
@@ -104,3 +111,4 @@ Write-Host "Smoke tests passed:"
 Write-Host "  .\$PackageDir\tidyc.exe --version"
 Write-Host "  .\$PackageDir\tidyc.exe validate-rules"
 Write-Host "  .\$PackageDir\tidyc.exe self-check"
+Write-Host "  TIDYC_PROBE_TUI_LAUNCH=1 .\$PackageDir\tidyc.exe"

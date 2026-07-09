@@ -463,6 +463,54 @@ def test_cli_no_args_launches_tui():
         main._launch_tui = old_launch_tui
 
 
+def test_cli_no_args_probe_imports_tui():
+    """打包自检可用无参数入口探针验证默认 TUI 路径。"""
+    from click.testing import CliRunner
+    import main
+
+    old_value = os.environ.get("TIDYC_PROBE_TUI_LAUNCH")
+    os.environ["TIDYC_PROBE_TUI_LAUNCH"] = "1"
+    try:
+        result = CliRunner().invoke(main.cli, [])
+        assert result.exit_code == 0, result.output
+        assert "default TUI launch probe passed" in result.output
+    finally:
+        if old_value is None:
+            os.environ.pop("TIDYC_PROBE_TUI_LAUNCH", None)
+        else:
+            os.environ["TIDYC_PROBE_TUI_LAUNCH"] = old_value
+
+
+def test_frozen_startup_failure_pause_is_scoped():
+    """只有双击打包 exe 的启动失败场景才应停留错误窗口。"""
+    import main
+
+    old_argv = sys.argv[:]
+    had_frozen = hasattr(sys, "frozen")
+    old_frozen = getattr(sys, "frozen", None)
+    old_no_pause = os.environ.pop("TIDYC_NO_ERROR_PAUSE", None)
+    try:
+        sys.argv = ["tidyc.exe"]
+        sys.frozen = True
+        assert main._should_pause_on_frozen_startup_failure(1)
+        assert not main._should_pause_on_frozen_startup_failure(0)
+        sys.argv = ["tidyc.exe", "--help"]
+        assert not main._should_pause_on_frozen_startup_failure(1)
+        sys.argv = ["tidyc.exe"]
+        os.environ["TIDYC_NO_ERROR_PAUSE"] = "1"
+        assert not main._should_pause_on_frozen_startup_failure(1)
+    finally:
+        sys.argv = old_argv
+        if old_no_pause is None:
+            os.environ.pop("TIDYC_NO_ERROR_PAUSE", None)
+        else:
+            os.environ["TIDYC_NO_ERROR_PAUSE"] = old_no_pause
+        if had_frozen:
+            sys.frozen = old_frozen
+        elif hasattr(sys, "frozen"):
+            delattr(sys, "frozen")
+
+
 def test_match_migration_candidate_does_not_size_all_candidates():
     """迁移前进程匹配不应调用 Migrator.list_candidates 触发慢速大小统计。"""
     import main

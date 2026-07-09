@@ -8,7 +8,7 @@ Python or project dependencies first.
 The first supported release format is a Windows x64 zip:
 
 ```text
-tidyc-0.1.0-windows-x64.zip
+tidyc-0.1.1-windows-x64.zip
 ├── tidyc.exe
 ├── QUICKSTART.txt
 ├── README.md
@@ -42,6 +42,7 @@ powershell -ExecutionPolicy Bypass -File scripts\release\build-windows.ps1
 ```
 
 The script runs tests, installs release dependencies, builds with PyInstaller,
+smoke-tests the packaged executable, including the no-argument TUI entry probe,
 and writes:
 
 ```text
@@ -77,21 +78,24 @@ Publishing checklist:
 2. Update `pyproject.toml` version.
 3. Run `python tests/test_rules.py`.
 4. Run `tidyc validate-rules`.
-5. Create and push a tag, for example `v0.1.0`.
+5. Create and push a tag, for example `v0.1.1`.
 6. Download the workflow artifact and smoke-test it on a Windows machine.
 
 ## Smoke test a built exe
 
 ```powershell
-.\dist\tidyc-0.1.0-windows-x64\tidyc.exe --version
-.\dist\tidyc-0.1.0-windows-x64\tidyc.exe validate-rules
-.\dist\tidyc-0.1.0-windows-x64\tidyc.exe self-check
-.\dist\tidyc-0.1.0-windows-x64\tidyc.exe doctor --json > doctor-report.json
-.\dist\tidyc-0.1.0-windows-x64\tidyc.exe analyze --json > plan.json
+.\dist\tidyc-0.1.1-windows-x64\tidyc.exe --version
+.\dist\tidyc-0.1.1-windows-x64\tidyc.exe validate-rules
+.\dist\tidyc-0.1.1-windows-x64\tidyc.exe self-check
+$env:TIDYC_PROBE_TUI_LAUNCH = "1"
+.\dist\tidyc-0.1.1-windows-x64\tidyc.exe
+Remove-Item Env:\TIDYC_PROBE_TUI_LAUNCH
+.\dist\tidyc-0.1.1-windows-x64\tidyc.exe doctor --json > doctor-report.json
+.\dist\tidyc-0.1.1-windows-x64\tidyc.exe analyze --json > plan.json
 ```
 
 Do not run the no-argument command in unattended CI because it intentionally
-opens the interactive TUI.
+opens the interactive TUI unless `TIDYC_PROBE_TUI_LAUNCH=1` is set.
 
 ## Optional LLM config
 
