@@ -87,8 +87,15 @@ $ZipPath = Join-Path "dist" "$PackageName.zip"
 Remove-Item $ZipPath -Force -ErrorAction SilentlyContinue
 Compress-Archive -Path (Join-Path $PackageDir "*") -DestinationPath $ZipPath
 
+$ExePath = Join-Path $PackageDir "tidyc.exe"
+Invoke-Native -FilePath $ExePath -Arguments @("--version")
+Invoke-Native -FilePath $ExePath -Arguments @("validate-rules")
+Invoke-Native -FilePath $ExePath -Arguments @("self-check")
+
 Write-Host "Built release package:"
 Write-Host "  $ZipPath"
 Write-Host ""
-Write-Host "Smoke test:"
+Write-Host "Smoke tests passed:"
 Write-Host "  .\$PackageDir\tidyc.exe --version"
+Write-Host "  .\$PackageDir\tidyc.exe validate-rules"
+Write-Host "  .\$PackageDir\tidyc.exe self-check"

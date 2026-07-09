@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+
 
 ROOT = Path.cwd()
 
@@ -15,6 +17,9 @@ datas = [
     (str(ROOT / "LICENSE"), "."),
     (str(ROOT / "SECURITY.md"), "."),
 ]
+datas += collect_data_files("textual")
+
+hiddenimports = collect_submodules("textual")
 
 
 a = Analysis(
@@ -22,7 +27,7 @@ a = Analysis(
     pathex=[str(ROOT)],
     binaries=[],
     datas=datas,
-    hiddenimports=[],
+    hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

@@ -361,6 +361,31 @@ def validate_rules():
     click.secho("规则校验通过", fg="green")
 
 
+@cli.command("self-check")
+def self_check():
+    """检查打包运行时的关键资源和可选界面依赖。"""
+    checks = [
+        resource_path("rules", "safe_cleanup.yaml"),
+        resource_path("rules", "app_signatures.yaml"),
+        resource_path("scripts", "powershell", "scan_system.ps1"),
+        resource_path("scripts", "powershell", "scan_doctor.ps1"),
+    ]
+    missing = [str(path) for path in checks if not path.exists()]
+    if missing:
+        for path in missing:
+            click.echo(f"missing resource: {path}", err=True)
+        raise click.ClickException("runtime resource check failed")
+
+    try:
+        from tui.app import run_tui as _run_tui
+    except ImportError as e:
+        raise click.ClickException(f"TUI runtime import failed: {e}")
+
+    if not callable(_run_tui):
+        raise click.ClickException("TUI runtime import failed: run_tui is not callable")
+    click.secho("self-check passed", fg="green")
+
+
 @cli.command()
 @click.option("--min-size", default=50, help="AppData 目录最小显示阈值(MB)")
 @click.option("--restore-point", is_flag=True, help="真正执行前尝试创建系统还原点")
@@ -369,6 +394,11 @@ def tui(min_size, restore_point):
     try:
         from tui.app import run_tui
     except ImportError as e:
+        if getattr(sys, "frozen", False):
+            raise click.ClickException(
+                f"TUI runtime module missing in packaged executable: {e}. "
+                "Please download a newer release or rebuild the package."
+            )
         raise click.ClickException(
             f"未安装 TUI 依赖: {e}. 请运行 pip install -r requirements.txt"
         )
