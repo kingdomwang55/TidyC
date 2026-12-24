@@ -1,6 +1,16 @@
 # TidyC
 
-> 面向 Windows 开发者和重度 AI coding 用户的工作站体检、C 盘治理与升级建议工具
+[![License: MIT](https://img.shields.io/github/license/kingdomwang55/TidyC?label=license)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/kingdomwang55/TidyC)](https://github.com/kingdomwang55/TidyC/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/kingdomwang55/TidyC/total)](https://github.com/kingdomwang55/TidyC/releases)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](pyproject.toml)
+![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D4)
+
+简体中文 | [English](README.en.md)
+
+> 开源 Windows C盘清理（C 盘清理）与 AI coding 工作站体检工具：默认只读、回收站删除、审计日志与硬件升级建议。
+
+TidyC is an open-source, advisor-first Windows C drive cleanup and AI coding workstation doctor with a Textual TUI, dry-run-by-default CLI, audit logs, and hardware upgrade checks. See the [English README](README.en.md).
 
 普通用户下载 Windows release 后，双击 `tidyc.exe` 即可进入 TUI。命令行入口是 `tidyc`，无参数时同样启动 TUI；高级用户仍可使用 `scan`、`analyze`、`doctor`、`clean`、`migrate` 等子命令。
 
@@ -348,6 +358,44 @@ TidyC/
 | Python 包管理 | pip、uv、Poetry |
 | Go | Go build cache、GOPATH 迁移候选 |
 | Rust | Cargo registry/git cache、rustup downloads、Cargo/rustup 迁移候选 |
+
+## ❓ 常见问题（FAQ）
+
+**TidyC 能清理 C盘吗？和普通清理工具有什么区别？**
+
+可以。TidyC 面向 Windows C盘清理场景，会扫描大目录、应用缓存、旧版本、日志和升级包，生成带风险分级的清理计划。它不是"一键删除"工具，而是 advisor-first：先解释每个目录是什么、为什么占空间，再决定是否执行；默认 dry-run，真正删除时走回收站并留下审计日志。
+
+**清理会直接删除文件吗？安全吗？**
+
+不会默认删除。不加 `--execute` 只生成计划；`clean -y --execute` 也不会自动执行 `low` / `medium` / `high` 风险项。删除使用 `send2trash` 进入回收站，系统目录有白名单保护，执行前会保存 JSON 计划，执行后写入 JSONL 审计日志。
+
+**支持 Windows 11 吗？需要安装 Python 吗？**
+
+支持 Windows 10 / 11（依赖 PowerShell）。普通用户下载 Windows release zip，解压后双击 `tidyc.exe` 即可，无需安装 Python；从源码运行需要 Python 3.10+。
+
+**Doctor 能帮我判断 AI coding 工作站瓶颈吗？**
+
+可以。`tidyc doctor` 会评估 Cursor、VS Code、JetBrains、Docker、WSL、浏览器、包管理器等在高强度 AI coding 下的负载，给出软件优化、内存 / NVMe / 显卡 / 电源升级优先级，以及购买前需要核验的主板、插槽和整机信息。
+
+**怎么把 Docker Desktop、WSL、Cargo、Go 等大目录迁移到 D 盘？**
+
+运行 `tidyc migrate` 查看迁移候选，确认后使用 `tidyc migrate --source "C:\..." --execute`。迁移流程是复制 → 校验 → 创建符号链接 → 失败回滚，并在迁移前检查相关进程是否运行；创建符号链接通常需要管理员权限。回滚步骤见 [恢复指南 / Recovery guide](docs/recovery.md)。
+
+**使用 LLM 会联网吗？必须配置 API key 吗？**
+
+LLM 默认关闭。不配置 `config.yaml` 或 `LLM_API_KEY` 时，TidyC 纯本地运行，不会上传路径或目录结构。启用后会把目录路径、大小和有限的子目录名发送给你配置的 OpenAI 兼容服务（DeepSeek、通义千问、Ollama 等）。
+
+**误删或迁移失败怎么恢复？**
+
+删除项会进入 Windows 回收站，可按审计日志中的 `original_path` 恢复；迁移项可按日志关闭软件、删除 source 符号链接并把 target 目录移回。详细步骤见 [恢复指南 / Recovery guide](docs/recovery.md)。执行前也可以加 `--restore-point` 尝试创建 Windows 系统还原点。
+
+**计划文件、审计日志和 `cleanup.log` 保存在哪里？**
+
+普通命令行运行时默认写入当前目录的 `plans/`、`audits/` 和 `cleanup.log`；双击 `tidyc.exe`、当前目录不可写或位于 Windows 系统目录时，默认写入 `%LOCALAPPDATA%\TidyC`。也可以用环境变量 `TIDYC_OUTPUT_DIR` 指定输出目录。
+
+**如何贡献规则或反馈问题？**
+
+规则 schema 见 [docs/rule-schema.md](docs/rule-schema.md)，贡献前请运行 `tidyc validate-rules`；欢迎在 [GitHub](https://github.com/kingdomwang55/TidyC) 提交 Issue 或 Pull Request。如果 TidyC 对你有帮助，欢迎 Star 和分享给更多 Windows 开发者。
 
 ## ⚠️ 注意
 

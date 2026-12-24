@@ -28,6 +28,7 @@ This project follows a pragmatic pre-1.0 changelog. Dates use ISO format.
 - Deletion refuses to run if `send2trash` is unavailable.
 - Backup directories are classified as `medium` risk.
 - Shell command execution avoids `shell=True`.
+- README discoverability improved: bilingual README, FAQ, badges, and broader GitHub/search-engine keyword coverage.
 
 ### Fixed
 
