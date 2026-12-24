@@ -19,6 +19,7 @@ import yaml
 
 from .models import CleanupAction
 from .paths import resource_path
+from .policy import is_executable_action, normalize_risk
 from .safety import assess_risk
 from .utils import dir_size_mb, children_of
 
@@ -54,6 +55,7 @@ class RuleAnalyzer:
         self.llm = llm_client
         self.target_drive = target_drive
         self._covered: Set[str] = set()
+        self._blocked_subtrees: Set[str] = set()
 
     # ================================================================
     # 主入口
@@ -62,19 +64,20 @@ class RuleAnalyzer:
     def analyze(self, scan_result) -> List[CleanupAction]:
         """全部分析流程。"""
         self._covered.clear()
+        self._blocked_subtrees.clear()
         actions: List[CleanupAction] = []
 
         # 1. 系统路径规则（Windows Temp、Prefetch 等）
         for rule in load_rules("safe_cleanup.yaml"):
             for act in self._match_path_rule(rule):
                 actions.append(act)
-                self._covered.add(os.path.normpath(act.path).lower())
+                self._mark_covered(act)
 
         # 2. 应用签名检测器（JetBrains、npm、pip、浏览器等）
         for rule in load_rules("app_signatures.yaml"):
             for act in self._match_app_rule(rule):
                 actions.append(act)
-                self._covered.add(os.path.normpath(act.path).lower())
+                self._mark_covered(act)
 
         # 3. 启发式模式匹配（_match_heuristics 内部已去重，直接加入）
         for act in self._match_heuristics(scan_result):
@@ -84,8 +87,27 @@ class RuleAnalyzer:
         if self.llm:
             actions.extend(self._llm_fallback(scan_result, actions))
 
+        actions = self._dedupe_nested(actions)
         actions.sort(key=lambda a: a.size_mb, reverse=True)
         return actions
+
+    @staticmethod
+    def _dedupe_nested(actions: List[CleanupAction]) -> List[CleanupAction]:
+        """丢弃可执行动作已覆盖的子目录 action，避免重复计算与重复执行。"""
+        kept: List[CleanupAction] = []
+        kept_paths: set[str] = set()
+        blocking_paths: list[str] = []
+        for action in sorted(actions, key=lambda a: len(os.path.normpath(a.path))):
+            norm = os.path.normcase(os.path.normpath(action.path))
+            if norm in kept_paths:
+                continue
+            if any(norm.startswith(parent + os.sep) for parent in blocking_paths):
+                continue
+            kept.append(action)
+            kept_paths.add(norm)
+            if is_executable_action(action):
+                blocking_paths.append(norm)
+        return kept
 
     # ================================================================
     # 规则匹配
@@ -110,12 +132,13 @@ class RuleAnalyzer:
             size_mb = dir_size_mb(m)
             if size_mb < 1:
                 continue
+            action_type = rule.get("action", "delete_dir")
             actions.append(CleanupAction(
                 name=rule.get("name", rule.get("id", "")),
                 path=m,
                 size_mb=size_mb,
-                risk=assess_risk(m, rule.get("risk", "medium")),
-                action=rule.get("action", "delete_dir"),
+                risk=normalize_risk(action_type, assess_risk(m, rule.get("risk", "medium"))),
+                action=action_type,
                 source="rule",
                 suggestion=rule.get("suggestion", ""),
                 cmd=rule.get("cmd"),
@@ -181,7 +204,7 @@ class RuleAnalyzer:
                 actions.append(CleanupAction(
                     name=f"{product} {ver} ({label})",
                     path=full, size_mb=size_mb,
-                    risk=assess_risk(full, risk),
+                    risk=normalize_risk(action, assess_risk(full, risk)),
                     action=action, source="rule",
                     suggestion=suggestion,
                     rule_id=rule.get("id"),
@@ -233,11 +256,15 @@ class RuleAnalyzer:
                 if size_mb < 5:
                     continue
 
+                action_type = "delete_contents"
                 actions.append(CleanupAction(
                     name=f"{browser_name} ({profile_name}) 缓存",
                     path=cache_dir, size_mb=size_mb,
-                    risk=assess_risk(cache_dir, rule.get("risk", "safe")),
-                    action="delete_contents", source="rule",
+                    risk=normalize_risk(
+                        action_type,
+                        assess_risk(cache_dir, rule.get("risk", "low")),
+                    ),
+                    action=action_type, source="rule",
                     suggestion=rule.get("suggestion", "浏览器缓存"),
                     rule_id=rule.get("id"),
                 ))
@@ -273,61 +300,113 @@ class RuleAnalyzer:
         for level1 in all_dirs:
             if not os.path.isdir(level1.path):
                 continue
-            # 跳过已被规则覆盖的顶层目录，避免重复扫描
-            if os.path.normpath(level1.path).lower() in self._covered:
+            # 只有可执行动作覆盖的顶层目录才跳过整个子树；
+            # skip/high 等不会实际删除的项仍允许扫描其子目录
+            if self._is_covered_path(level1.path) and self._is_blocked_subtree(level1.path):
                 continue
 
             # 第一层子目录（如 Tencent/WXWork、Tencent/WeMail）
             for child1_name in children_of(level1.path):
                 child1_path = os.path.join(level1.path, child1_name)
-                # 直接匹配第一层
-                self._try_match(child1_path, child1_name, f"{level1.name} → {child1_name}",
-                                compiled, actions)
+                if self._is_blocked_subtree(child1_path):
+                    continue
+                if not self._is_covered_path(child1_path):
+                    # 直接匹配第一层；命中后不再下探
+                    if self._try_match(child1_path, child1_name, f"{level1.name} → {child1_name}",
+                                       compiled, actions):
+                        continue
 
                 if not os.path.isdir(child1_path):
                     continue
                 # 第二层子目录（如 Tencent/WXWork/upgrade、Tencent/WeMail/cache）
                 for child2_name in children_of(child1_path):
                     child2_path = os.path.join(child1_path, child2_name)
+                    if self._is_covered_path(child2_path):
+                        continue
                     self._try_match(child2_path, child2_name,
                                     f"{level1.name}/{child1_name} → {child2_name}",
                                     compiled, actions)
         return actions
 
+    def _mark_covered(self, action: CleanupAction) -> None:
+        """记录已覆盖路径；可执行动作覆盖的子树不再做启发式下探。"""
+        norm = os.path.normpath(action.path).lower()
+        self._covered.add(norm)
+        if is_executable_action(action):
+            self._blocked_subtrees.add(norm)
+
+    def _is_covered_path(self, path: str) -> bool:
+        return os.path.normpath(path).lower() in self._covered
+
+    def _is_blocked_subtree(self, path: str) -> bool:
+        return os.path.normpath(path).lower() in self._blocked_subtrees
+
     def _try_match(self, path: str, name: str, display_name: str,
-                   compiled: list, actions: list) -> None:
-        """尝试匹配一个目录名，匹配则加入 actions。"""
-        if os.path.normpath(path).lower() in self._covered:
-            return
+                   compiled: list, actions: list) -> bool:
+        """尝试匹配一个目录名；匹配到则加入 actions 并返回 True。"""
+        if self._is_covered_path(path):
+            return False
         for regex, pattern in compiled:
             if regex.match(name):
                 size_mb = dir_size_mb(path)
                 if size_mb < 1:
                     continue   # 跳过此模式，尝试下一个
-                actions.append(CleanupAction(
+                action_type = pattern.get("action", "delete_contents")
+                action = CleanupAction(
                     name=display_name,
                     path=path, size_mb=size_mb,
-                    risk=assess_risk(path, pattern.get("risk", "medium")),
-                    action=pattern.get("action", "delete_contents"),
+                    risk=normalize_risk(
+                        action_type,
+                        assess_risk(path, pattern.get("risk", "medium")),
+                    ),
+                    action=action_type,
                     source="heuristic",
                     suggestion=pattern.get("suggestion", ""),
                     rule_id=pattern.get("id"),
-                ))
-                self._covered.add(os.path.normpath(path).lower())
-                return  # 一个目录只匹配第一个模式
+                )
+                actions.append(action)
+                self._mark_covered(action)
+                return True  # 一个目录只匹配第一个模式
+        return False
 
     # ================================================================
     # LLM 兜底
     # ================================================================
 
+    @staticmethod
+    def _paths_overlap(a: str, b: str) -> bool:
+        """Return True when two paths are equal or one contains the other."""
+        na = os.path.normcase(os.path.normpath(a))
+        nb = os.path.normcase(os.path.normpath(b))
+        return na == nb or na.startswith(nb + os.sep) or nb.startswith(na + os.sep)
+
+    @staticmethod
+    def _normalize_llm_suggestion(suggestion) -> dict | None:
+        """Validate LLM output; raw deletion can never be marked safe."""
+        if not isinstance(suggestion, dict):
+            return None
+        action = suggestion.get("action")
+        risk = suggestion.get("risk")
+        if not isinstance(action, str) or action not in {"delete_dir", "delete_contents"}:
+            return None
+        if not isinstance(risk, str) or risk not in {"safe", "low", "medium", "high"}:
+            return None
+        if risk == "safe":
+            risk = "low"
+        text = suggestion.get("suggestion", "")
+        if not isinstance(text, str):
+            text = str(text)
+        return {"action": action, "risk": risk, "suggestion": text}
+
     def _llm_fallback(self, scan_result, existing_actions: List[CleanupAction]) -> List[CleanupAction]:
-        covered = {os.path.normpath(a.path).lower() for a in existing_actions}
+        covered = [a.path for a in existing_actions]
 
         candidates = []
         for e in (scan_result.appdata_local + scan_result.appdata_roaming):
             if e.size_mb < 200:
                 continue
-            if os.path.normpath(e.path).lower() in covered:
+            # 父目录/子目录已有规则覆盖时，不再让 LLM 对整个目录下结论
+            if any(self._paths_overlap(e.path, path) for path in covered):
                 continue
             candidates.append(e)
 
@@ -336,15 +415,21 @@ class RuleAnalyzer:
 
         actions = []
         for e in candidates:
-            suggestion = self.llm.analyze_directory(e.path, e.size_mb, e.name)
-            if not suggestion or suggestion.get("risk") == "skip":
+            children = ", ".join(children_of(e.path)[:20])
+            raw = self.llm.analyze_directory(e.path, e.size_mb, e.name, children=children)
+            suggestion = self._normalize_llm_suggestion(raw)
+            if not suggestion:
                 continue
+            action_type = suggestion["action"]
             actions.append(CleanupAction(
                 name=e.name, path=e.path, size_mb=e.size_mb,
-                risk=assess_risk(e.path, suggestion.get("risk", "medium")),
-                action=suggestion.get("action", "delete_dir"),
+                risk=normalize_risk(
+                    action_type,
+                    assess_risk(e.path, suggestion["risk"]),
+                ),
+                action=action_type,
                 source="llm",
-                suggestion=suggestion.get("suggestion", ""),
+                suggestion=suggestion["suggestion"],
                 rule_id="llm_fallback",
             ))
         return actions

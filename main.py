@@ -42,6 +42,7 @@ from core.rule_validator import validate_rule_files
 from core.audit import AuditLog
 from core.artifacts import artifact_path, timestamp
 from core.paths import app_path, output_root, resource_path
+from core.policy import is_auto_safe_action
 from core.doctor import analyze_doctor, report_to_json, scan_doctor_raw
 from llm.client import LLMClient
 
@@ -114,6 +115,13 @@ def _make_analyzer(config: dict, quiet: bool = False) -> RuleAnalyzer:
         click.secho("[i] 未配置 LLM API key，使用纯规则模式", fg="yellow", err=True)
     target = ((config.get("migration") or {}).get("target_drive", "D:")) if config else "D:"
     return RuleAnalyzer(llm_client=llm, target_drive=target)
+
+
+def _select_actions(actions, yes: bool):
+    """选择要执行的 action；-y 只自动选择可执行的 safe 项。"""
+    if yes:
+        return [a for a in actions if is_auto_safe_action(a)]
+    return confirm_actions(actions)
 
 
 def _timestamp() -> str:
@@ -285,10 +293,7 @@ def clean(min_size, yes, dry_run, execute, plan_file, audit_file, restore_point)
         return
 
     # 选择要执行的
-    if yes:
-        selected = [a for a in actions if a.risk == "safe"]
-    else:
-        selected = confirm_actions(actions)
+    selected = _select_actions(actions, yes)
 
     if not selected:
         click.secho("未选择任何项，退出。", fg="yellow")
@@ -466,7 +471,7 @@ def run(min_size, yes, execute, plan_file, audit_file, restore_point):
         click.secho("未发现可清理项。", fg="green")
         return
 
-    selected = actions if yes else confirm_actions(actions)
+    selected = _select_actions(actions, yes)
     if not selected:
         click.secho("未选择任何项，退出。", fg="yellow")
         return

@@ -129,6 +129,47 @@ def test_heuristic_pattern_matching():
         sh.rmtree(tmp, ignore_errors=True)
 
 
+def test_heuristic_does_not_nest_actions_inside_matched_parent():
+    """父目录命中启发式后，不再为其子目录生成嵌套 action。"""
+    import shutil as sh
+
+    tmp = tempfile.mkdtemp()
+    try:
+        app_dir = os.path.join(tmp, "SomeApp")
+        nested = os.path.join(app_dir, "cache", "logs")
+        os.makedirs(nested)
+        for path in (os.path.join(app_dir, "cache"), nested):
+            with open(os.path.join(path, "dummy.bin"), "wb") as f:
+                f.write(b"x" * (1024 * 1024))
+
+        analyzer = RuleAnalyzer(llm_client=None)
+        from core.models import DirEntry, ScanResult
+        scan = ScanResult()
+        scan.appdata_local = [DirEntry(name="SomeApp", path=app_dir, size_mb=2.0, is_dir=True)]
+
+        actions = analyzer._match_heuristics(scan)
+
+        assert [os.path.relpath(a.path, app_dir) for a in actions] == ["cache"]
+    finally:
+        sh.rmtree(tmp, ignore_errors=True)
+
+
+def test_dedupe_nested_actions_keeps_ancestor():
+    """嵌套 action 去重时保留父目录项，丢弃其子目录项。"""
+    parent = "C:/Users/x/AppData/Local/SomeApp"
+    child = os.path.join(parent, "cache")
+    sibling = "C:/Users/x/AppData/Local/OtherApp/cache"
+    actions = [
+        CleanupAction("parent", parent, 20, risk="low", action="delete_contents"),
+        CleanupAction("child", child, 10, risk="low", action="delete_contents"),
+        CleanupAction("sibling", sibling, 5, risk="low", action="delete_contents"),
+    ]
+
+    deduped = RuleAnalyzer._dedupe_nested(actions)
+
+    assert [a.name for a in deduped] == ["parent", "sibling"]
+
+
 def test_migrator_verify_detects_size_mismatch():
     """迁移校验必须发现同路径文件大小不一致。"""
     from core.migrator import Migrator
@@ -286,10 +327,12 @@ def test_tui_state_selection_rules():
     from tui.state import TuiState
 
     actions = [
-        CleanupAction("safe cache", "C:\\a", 10, risk="safe", action="delete_contents"),
+        CleanupAction("safe command", "C:\\a", 10, risk="safe", action="shell_cmd", cmd="echo ok"),
         CleanupAction("medium data", "C:\\b", 20, risk="medium", action="delete_dir"),
         CleanupAction("high system", "C:\\c", 30, risk="high", action="delete_dir"),
         CleanupAction("skip extensions", "C:\\d", 40, risk="medium", action="skip"),
+        CleanupAction("migrate data", "C:\\e", 50, risk="low", action="migrate"),
+        CleanupAction("cmdless shell", "C:\\f", 60, risk="low", action="shell_cmd"),
     ]
     state = TuiState(actions=actions)
     assert state.selected == set()
@@ -298,6 +341,8 @@ def test_tui_state_selection_rules():
     assert state.select(1)
     assert not state.select(1)
     assert not state.select(2)
+    assert not state.select(4)
+    assert not state.select(5)
     assert state.selected == {0, 1}
     assert state.deselect(1)
     assert state.toggle(1)
@@ -305,7 +350,7 @@ def test_tui_state_selection_rules():
     assert not state.toggle(3)
     assert state.selected == {0, 1}
     selected = state.selected_actions()
-    assert [a.name for a in selected] == ["safe cache", "medium data"]
+    assert [a.name for a in selected] == ["safe command", "medium data"]
     assert state.summary()["selected_mb"] == 30
     assert state.deselect(1)
     assert state.selected == {0}
@@ -321,7 +366,9 @@ def test_tui_state_selection_rules():
     assert state.select(1)
     removed = state.remove_indices({0})
     assert removed == 1
-    assert [a.name for a in state.actions] == ["medium data", "high system", "skip extensions"]
+    assert [a.name for a in state.actions] == [
+        "medium data", "high system", "skip extensions", "migrate data", "cmdless shell",
+    ]
     assert state.selected == {0}
     assert state.summary()["selected_mb"] == 20
 
@@ -411,8 +458,218 @@ def test_clean_command_writes_plan_and_audit():
             main.get_c_drive_free_mb = old_get_c_drive_free_mb
 
 
+def test_run_yes_only_executes_safe_actions():
+    """run -y 应和 clean -y 一样只选择 safe 且非 skip 的项。"""
+    from click.testing import CliRunner
+    import main
+    from core.models import ScanResult
+
+    actions = [
+        CleanupAction("safe command", r"C:\Users\x\a", 1, risk="safe",
+                      action="shell_cmd", cmd="echo clean"),
+        CleanupAction("safe skip", r"C:\Users\x\b", 2, risk="safe", action="skip"),
+        CleanupAction("safe migrate", r"C:\Users\x\f", 6, risk="safe", action="migrate"),
+        CleanupAction("safe cmdless", r"C:\Users\x\g", 7, risk="safe", action="shell_cmd"),
+        CleanupAction("safe raw delete", r"C:\Users\x\h", 8, risk="safe", action="delete_dir"),
+        CleanupAction("low cache", r"C:\Users\x\c", 3, risk="low", action="delete_contents"),
+        CleanupAction("medium backup", r"C:\Users\x\d", 4, risk="medium", action="delete_dir"),
+        CleanupAction("high system", r"C:\Users\x\e", 5, risk="high", action="delete_dir"),
+    ]
+
+    class FakeAnalyzer:
+        def analyze(self, _result):
+            return actions
+
+    executed = []
+
+    class FakeCleaner:
+        def __init__(self, dry_run=False, audit=None):
+            pass
+
+        def execute(self, selected):
+            executed.extend(a.name for a in selected)
+            return {
+                "success": len(selected), "failed": 0, "skipped": 0,
+                "freed_mb": 0.0, "completed_paths": [],
+            }
+
+    runner = CliRunner()
+    old_scan_system = main.scan_system
+    old_make_analyzer = main._make_analyzer
+    old_cleaner = main.Cleaner
+    old_get_c_drive_free_mb = main.get_c_drive_free_mb
+    old_print_scan_report = main.print_scan_report
+    old_print_actions_report = main.print_actions_report
+    try:
+        with runner.isolated_filesystem():
+            main.scan_system = lambda **kwargs: ScanResult()
+            main._make_analyzer = lambda config, quiet=False: FakeAnalyzer()
+            main.Cleaner = FakeCleaner
+            main.get_c_drive_free_mb = lambda: 100.0
+            main.print_scan_report = lambda *args, **kwargs: None
+            main.print_actions_report = lambda *args, **kwargs: None
+
+            result = runner.invoke(main.cli, [
+                "run", "-y", "--execute",
+                "--plan-file", "plan.json",
+                "--audit-file", "audit.jsonl",
+            ])
+
+            assert result.exit_code == 0, result.output
+            assert executed == ["safe command"], f"run -y selected: {executed}"
+    finally:
+        main.scan_system = old_scan_system
+        main._make_analyzer = old_make_analyzer
+        main.Cleaner = old_cleaner
+        main.get_c_drive_free_mb = old_get_c_drive_free_mb
+        main.print_scan_report = old_print_scan_report
+        main.print_actions_report = old_print_actions_report
+
+
+def test_llm_fallback_skips_ancestor_of_covered_action():
+    """已有子目录 action 时，不能把其父目录再交给 LLM 兜底。"""
+    import shutil as sh
+    from core.models import DirEntry, ScanResult
+
+    tmp = tempfile.mkdtemp()
+    try:
+        tencent = os.path.join(tmp, "Tencent")
+        update = os.path.join(tencent, "xwechat", "update")
+        os.makedirs(update)
+
+        class FakeLLM:
+            enabled = True
+
+            def __init__(self):
+                self.asked = []
+
+            def analyze_directory(self, path, size_mb, name, children=""):
+                self.asked.append(path)
+                return {"risk": "low", "action": "delete_dir", "suggestion": "cache"}
+
+        llm = FakeLLM()
+        scan = ScanResult()
+        scan.appdata_roaming = [
+            DirEntry(name="Tencent", path=tencent, size_mb=500.0, is_dir=True),
+        ]
+        existing = [
+            CleanupAction("wechat update", update, 10, risk="low", action="delete_dir"),
+        ]
+
+        actions = RuleAnalyzer(llm_client=llm)._llm_fallback(scan, existing)
+
+        assert llm.asked == []
+        assert actions == []
+    finally:
+        sh.rmtree(tmp, ignore_errors=True)
+
+
+def test_llm_fallback_clamps_safe_delete_to_low():
+    """LLM 返回 safe + delete_dir 时必须降级，避免交互确认默认 Yes。"""
+    import shutil as sh
+    from core.models import DirEntry, ScanResult
+
+    tmp = tempfile.mkdtemp()
+    try:
+        app = os.path.join(tmp, "SomeApp")
+        os.makedirs(app)
+
+        class FakeLLM:
+            enabled = True
+
+            def analyze_directory(self, path, size_mb, name, children=""):
+                return {"risk": "safe", "action": "delete_dir", "suggestion": "缓存目录"}
+
+        scan = ScanResult()
+        scan.appdata_local = [
+            DirEntry(name="SomeApp", path=app, size_mb=500.0, is_dir=True),
+        ]
+
+        actions = RuleAnalyzer(llm_client=FakeLLM())._llm_fallback(scan, [])
+
+        assert len(actions) == 1
+        assert actions[0].action == "delete_dir"
+        assert actions[0].risk == "low"
+    finally:
+        sh.rmtree(tmp, ignore_errors=True)
+
+
+def test_llm_fallback_rejects_invalid_suggestions():
+    """LLM 返回非法 risk/action 或非 dict 时不能生成清理建议。"""
+    import shutil as sh
+    from core.models import DirEntry, ScanResult
+
+    tmp = tempfile.mkdtemp()
+    try:
+        app = os.path.join(tmp, "SomeApp")
+        os.makedirs(app)
+        bad_suggestions = [
+            {"risk": "low", "action": "shell_cmd", "suggestion": "bad action"},
+            {"risk": "bogus", "action": "delete_dir", "suggestion": "bad risk"},
+            {"risk": "low", "suggestion": "missing action"},
+            {"risk": "skip", "action": "skip", "suggestion": "skip"},
+            {"risk": "low", "action": ["delete_dir"], "suggestion": "unhashable action"},
+            {"risk": {"level": "low"}, "action": "delete_dir", "suggestion": "unhashable risk"},
+            "not a dict",
+        ]
+
+        for suggestion in bad_suggestions:
+            class FakeLLM:
+                enabled = True
+
+                def analyze_directory(self, path, size_mb, name, children="", _s=suggestion):
+                    return _s
+
+            scan = ScanResult()
+            scan.appdata_local = [
+                DirEntry(name="SomeApp", path=app, size_mb=500.0, is_dir=True),
+            ]
+
+            actions = RuleAnalyzer(llm_client=FakeLLM())._llm_fallback(scan, [])
+            assert actions == [], f"invalid suggestion accepted: {suggestion!r}"
+    finally:
+        sh.rmtree(tmp, ignore_errors=True)
+
+
+def test_llm_fallback_passes_children_summary():
+    """LLM 兜底应传入子目录摘要，而不是只给名称和大小。"""
+    import shutil as sh
+    from core.models import DirEntry, ScanResult
+
+    tmp = tempfile.mkdtemp()
+    try:
+        app = os.path.join(tmp, "SomeApp")
+        os.makedirs(os.path.join(app, "cache"))
+        os.makedirs(os.path.join(app, "logs"))
+        os.makedirs(os.path.join(app, "data"))
+
+        class FakeLLM:
+            enabled = True
+
+            def __init__(self):
+                self.children = ""
+
+            def analyze_directory(self, path, size_mb, name, children=""):
+                self.children = children
+                return {"risk": "low", "action": "delete_contents", "suggestion": "缓存"}
+
+        llm = FakeLLM()
+        scan = ScanResult()
+        scan.appdata_local = [
+            DirEntry(name="SomeApp", path=app, size_mb=500.0, is_dir=True),
+        ]
+
+        actions = RuleAnalyzer(llm_client=llm)._llm_fallback(scan, [])
+
+        assert len(actions) == 1
+        for child in ("cache", "logs", "data"):
+            assert child in llm.children
+    finally:
+        sh.rmtree(tmp, ignore_errors=True)
+
+
 def test_cleaner_reports_completed_paths_for_tui_refresh():
-    """Cleaner 返回成功完成路径，TUI 执行后可从列表移除成功项。"""
+    """路径已不存在时记为 skipped，但仍在 completed_paths 中供 TUI 刷新列表。"""
     from core.cleaner import Cleaner
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -426,8 +683,359 @@ def test_cleaner_reports_completed_paths_for_tui_refresh():
         )
 
         stats = Cleaner(dry_run=False).execute([action])
-        assert stats["success"] == 1
+        assert stats["success"] == 0
+        assert stats["skipped"] == 1
+        assert stats["failed"] == 0
+        assert stats["freed_mb"] == 0.0
         assert stats["completed_paths"] == [action.path]
+
+
+def test_cleaner_counts_skip_as_skipped_without_freed_space():
+    """skip 动作不能计入成功数，也不能虚报释放空间。"""
+    from core.cleaner import Cleaner
+
+    action = CleanupAction(
+        name="skip extensions",
+        path=r"C:\fake\extensions",
+        size_mb=40,
+        risk="medium",
+        action="skip",
+        source="rule",
+    )
+
+    stats = Cleaner(dry_run=False).execute([action])
+    assert stats["success"] == 0
+    assert stats["skipped"] == 1
+    assert stats["failed"] == 0
+    assert stats["freed_mb"] == 0.0
+    assert stats["completed_paths"] == []
+
+
+def test_cleaner_marks_delete_contents_failed_when_trash_fails():
+    """delete_contents 内部删除失败时，不能记为成功或虚报释放空间。"""
+    from core.cleaner import Cleaner
+    from core import safety
+    from core.safety import logger
+
+    with tempfile.TemporaryDirectory() as tmp:
+        cache = os.path.join(tmp, "cache")
+        os.makedirs(cache)
+        for name in ("a.bin", "b.bin"):
+            with open(os.path.join(cache, name), "wb") as f:
+                f.write(b"x" * 1024)
+
+        action = CleanupAction(
+            name="cache",
+            path=cache,
+            size_mb=10,
+            risk="low",
+            action="delete_contents",
+            source="rule",
+        )
+        old_send = safety.send_to_trash
+        old_disabled = logger.disabled
+        try:
+            safety.send_to_trash = lambda _path: False
+            logger.disabled = True
+            stats = Cleaner(dry_run=False).execute([action])
+        finally:
+            safety.send_to_trash = old_send
+            logger.disabled = old_disabled
+
+        assert stats["success"] == 0
+        assert stats["failed"] == 1
+        assert stats["skipped"] == 0
+        assert stats["freed_mb"] == 0.0
+        assert stats["completed_paths"] == []
+
+
+def test_cleaner_marks_delete_contents_failed_on_partial_failure():
+    """delete_contents 只删掉一部分子项时，同样按失败处理，避免误报全部释放。"""
+    from core.cleaner import Cleaner
+    from core import safety
+    from core.safety import logger
+
+    with tempfile.TemporaryDirectory() as tmp:
+        cache = os.path.join(tmp, "cache")
+        os.makedirs(cache)
+        for name in ("a.bin", "b.bin"):
+            with open(os.path.join(cache, name), "wb") as f:
+                f.write(b"x" * 1024)
+
+        action = CleanupAction(
+            name="cache",
+            path=cache,
+            size_mb=10,
+            risk="low",
+            action="delete_contents",
+            source="rule",
+        )
+        old_send = safety.send_to_trash
+        old_disabled = logger.disabled
+        calls = []
+        try:
+            def fake_send(path):
+                calls.append(path)
+                return len(calls) == 1  # 只成功第一个
+
+            safety.send_to_trash = fake_send
+            logger.disabled = True
+            stats = Cleaner(dry_run=False).execute([action])
+        finally:
+            safety.send_to_trash = old_send
+            logger.disabled = old_disabled
+
+        assert stats["success"] == 0
+        assert stats["failed"] == 1
+        assert stats["freed_mb"] == 0.0
+        assert stats["completed_paths"] == []
+
+
+def test_cleaner_delete_contents_success_counts_freed_space():
+    """delete_contents 全部成功时，才计入成功和释放空间。"""
+    from core.cleaner import Cleaner
+    from core import safety
+
+    with tempfile.TemporaryDirectory() as tmp:
+        cache = os.path.join(tmp, "cache")
+        os.makedirs(cache)
+        with open(os.path.join(cache, "a.bin"), "wb") as f:
+            f.write(b"x" * 1024)
+
+        action = CleanupAction(
+            name="cache",
+            path=cache,
+            size_mb=7,
+            risk="low",
+            action="delete_contents",
+            source="rule",
+        )
+        old_send = safety.send_to_trash
+        try:
+            safety.send_to_trash = lambda _path: True
+            stats = Cleaner(dry_run=False).execute([action])
+        finally:
+            safety.send_to_trash = old_send
+
+        assert stats["success"] == 1
+        assert stats["failed"] == 0
+        assert stats["skipped"] == 0
+        assert stats["freed_mb"] == 7.0
+        assert stats["completed_paths"] == [action.path]
+
+
+def test_plan_estimated_reclaim_excludes_skip_and_high():
+    """计划里的预计释放空间只包含实际可执行项，排除 skip/high/migrate/缺 cmd 项。"""
+    from core.models import ScanResult
+    from core.plan import build_plan
+
+    actions = [
+        CleanupAction("low cache", r"C:\a", 10, risk="low", action="delete_contents"),
+        CleanupAction("skip extensions", r"C:\b", 20, risk="medium", action="skip"),
+        CleanupAction("high system", r"C:\c", 30, risk="high", action="delete_dir"),
+        CleanupAction("safe command", r"C:\d", 5, risk="safe", action="shell_cmd", cmd="echo ok"),
+        CleanupAction("migrate candidate", r"C:\e", 40, risk="low", action="migrate"),
+        CleanupAction("cmdless shell", r"C:\f", 50, risk="low", action="shell_cmd"),
+    ]
+    plan = build_plan(ScanResult(), actions)
+    assert plan["summary"]["estimated_reclaim_mb"] == 15.0
+
+
+def test_policy_normalizes_and_filters_actions():
+    """可执行/可回收判定集中且一致：safe 原始删除降级，不可执行项不自动选择也不计入释放。"""
+    import core.policy as policy
+    from core.policy import (
+        effective_risk, is_auto_safe_action, is_executable_action,
+        normalize_risk, reclaimable_size_mb,
+    )
+
+    assert normalize_risk("delete_dir", "safe") == "low"
+    assert normalize_risk("delete_contents", "safe") == "low"
+    assert normalize_risk("shell_cmd", "safe") == "safe"
+
+    raw_safe = CleanupAction("raw safe delete", "C:/Users/x/a", 10, risk="safe", action="delete_dir")
+    assert effective_risk(raw_safe) == "low"
+    assert not is_auto_safe_action(raw_safe)
+    assert is_executable_action(raw_safe)
+
+    safe_cmd = CleanupAction("safe cmd", "C:/Users/x/b", 5, risk="safe",
+                             action="shell_cmd", cmd="echo ok")
+    assert is_auto_safe_action(safe_cmd)
+
+    migrate = CleanupAction("migrate", "C:/Users/x/c", 20, risk="low", action="migrate")
+    cmdless = CleanupAction("cmdless", "C:/Users/x/d", 30, risk="safe", action="shell_cmd")
+    skip = CleanupAction("skip", "C:/Users/x/e", 40, risk="medium", action="skip")
+    high = CleanupAction("high", "C:/Users/x/f", 50, risk="high", action="delete_dir")
+    low = CleanupAction("low", "C:/Users/x/g", 7, risk="low", action="delete_contents")
+    for action in (migrate, cmdless, skip, high):
+        assert not is_executable_action(action), action.name
+    assert is_executable_action(low)
+    assert reclaimable_size_mb(
+        [raw_safe, safe_cmd, migrate, cmdless, skip, high, low]
+    ) == 22.0
+
+    old_whitelist = policy.is_whitelisted
+    try:
+        policy.is_whitelisted = lambda path: path == "C:/blocked"
+        blocked = CleanupAction("blocked", "C:/blocked", 99, risk="low", action="delete_contents")
+        assert not is_executable_action(blocked)
+        assert reclaimable_size_mb([blocked]) == 0.0
+    finally:
+        policy.is_whitelisted = old_whitelist
+
+
+def test_path_rule_safe_delete_is_normalized():
+    """运行时 YAML 规则即使写 safe + delete_dir，也不能产出 safe 删除动作。"""
+    with tempfile.TemporaryDirectory() as tmp:
+        cache = os.path.join(tmp, "SomeCache")
+        os.makedirs(cache)
+        with open(os.path.join(cache, "dummy.bin"), "wb") as f:
+            f.write(b"x" * (1024 * 1024))
+
+        analyzer = RuleAnalyzer(llm_client=None)
+        rule = {
+            "id": "bad_safe_rule",
+            "name": "Bad Safe Rule",
+            "path": cache,
+            "action": "delete_dir",
+            "risk": "safe",
+        }
+        actions = analyzer._match_path_rule(rule)
+
+        assert len(actions) == 1
+        assert actions[0].action == "delete_dir"
+        assert actions[0].risk != "safe"
+
+
+def test_heuristic_pattern_safe_delete_is_normalized():
+    """启发式模式写 safe + delete_contents 时，同样不能产出 safe 删除动作。"""
+    import shutil as sh
+    from core.models import DirEntry, ScanResult
+    import core.analyzer as analyzer_module
+
+    tmp = tempfile.mkdtemp()
+    old_load = analyzer_module.load_heuristic_patterns
+    try:
+        app = os.path.join(tmp, "SomeApp")
+        cache = os.path.join(app, "cache")
+        os.makedirs(cache)
+        with open(os.path.join(cache, "dummy.bin"), "wb") as f:
+            f.write(b"x" * (1024 * 1024))
+
+        analyzer_module.load_heuristic_patterns = lambda: [{
+            "id": "bad_cache",
+            "name": "bad cache",
+            "name_regex": "^cache$",
+            "risk": "safe",
+            "action": "delete_contents",
+        }]
+        scan = ScanResult()
+        scan.appdata_local = [DirEntry(name="SomeApp", path=app, size_mb=1.0, is_dir=True)]
+        actions = RuleAnalyzer(llm_client=None)._match_heuristics(scan)
+
+        assert len(actions) == 1
+        assert actions[0].action == "delete_contents"
+        assert actions[0].risk != "safe"
+    finally:
+        analyzer_module.load_heuristic_patterns = old_load
+        sh.rmtree(tmp, ignore_errors=True)
+
+
+def test_confirm_actions_only_prompts_executable_actions():
+    """交互确认只询问可执行项；high/skip/migrate 不应被选中或计入预计释放。"""
+    from core import reporter
+
+    actions = [
+        CleanupAction("high system", r"C:\Users\x\a", 30, risk="high", action="delete_dir"),
+        CleanupAction("skip extensions", r"C:\Users\x\b", 20, risk="medium", action="skip"),
+        CleanupAction("migrate data", r"C:\Users\x\c", 25, risk="low", action="migrate"),
+        CleanupAction("safe command", r"C:\Users\x\d", 5, risk="safe",
+                      action="shell_cmd", cmd="echo ok"),
+        CleanupAction("low cache", r"C:\Users\x\e", 10, risk="low",
+                      action="delete_contents"),
+    ]
+    prompts = []
+    old_ask = reporter.Confirm.ask
+    try:
+        reporter.Confirm.ask = lambda prompt, default=False: prompts.append((prompt, default)) or True
+        selected = reporter.confirm_actions(actions)
+        assert [a.name for a in selected] == ["safe command", "low cache"]
+        assert len(prompts) == 2
+        assert prompts[0][1] is True
+        assert prompts[1][1] is False
+        assert [
+            a.name for a in reporter.confirm_actions(actions, auto_yes=True)
+        ] == ["safe command", "low cache"]
+    finally:
+        reporter.Confirm.ask = old_ask
+
+
+def test_heuristic_scans_children_under_skip_covered_path():
+    """被 skip 规则覆盖的目录仍应扫描其子目录，避免隐藏可清理缓存。"""
+    import shutil as sh
+    from core.models import DirEntry, ScanResult
+
+    tmp = tempfile.mkdtemp()
+    try:
+        app = os.path.join(tmp, "SomeApp")
+        old_version = os.path.join(app, "OldVersion")
+        logs = os.path.join(old_version, "logs")
+        os.makedirs(logs)
+        with open(os.path.join(logs, "dummy.bin"), "wb") as f:
+            f.write(b"x" * (1024 * 1024))
+
+        analyzer = RuleAnalyzer(llm_client=None)
+        analyzer._mark_covered(CleanupAction(
+            "old version", old_version, 1, risk="medium", action="skip",
+        ))
+        scan = ScanResult()
+        scan.appdata_local = [DirEntry(name="SomeApp", path=app, size_mb=2.0, is_dir=True)]
+
+        actions = analyzer._match_heuristics(scan)
+
+        assert [os.path.relpath(a.path, app) for a in actions] == ["OldVersion/logs"]
+    finally:
+        sh.rmtree(tmp, ignore_errors=True)
+
+
+def test_dedupe_nested_keeps_children_under_skip_ancestor():
+    """skip 祖先不删除任何内容，不应把其子目录的清理 action 去重掉。"""
+    parent = "C:/Users/x/AppData/Local/SomeApp/OldVersion"
+    child = parent + "/logs"
+    actions = [
+        CleanupAction("old version", parent, 10, risk="medium", action="skip"),
+        CleanupAction("old logs", child, 2, risk="low", action="delete_contents"),
+    ]
+
+    deduped = RuleAnalyzer._dedupe_nested(actions)
+
+    assert [a.name for a in deduped] == ["old version", "old logs"]
+
+
+def test_heuristic_skips_children_under_delete_covered_path():
+    """可执行删除动作已覆盖父目录时，不再为其子目录生成嵌套 action。"""
+    import shutil as sh
+    from core.models import DirEntry, ScanResult
+
+    tmp = tempfile.mkdtemp()
+    try:
+        app = os.path.join(tmp, "SomeApp")
+        old_version = os.path.join(app, "OldVersion")
+        logs = os.path.join(old_version, "logs")
+        os.makedirs(logs)
+        with open(os.path.join(logs, "dummy.bin"), "wb") as f:
+            f.write(b"x" * (1024 * 1024))
+
+        analyzer = RuleAnalyzer(llm_client=None)
+        analyzer._mark_covered(CleanupAction(
+            "old version", old_version, 1, risk="low", action="delete_dir",
+        ))
+        scan = ScanResult()
+        scan.appdata_local = [DirEntry(name="SomeApp", path=app, size_mb=2.0, is_dir=True)]
+
+        assert analyzer._match_heuristics(scan) == []
+    finally:
+        sh.rmtree(tmp, ignore_errors=True)
 
 
 def test_cli_version_option():

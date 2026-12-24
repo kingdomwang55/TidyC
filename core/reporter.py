@@ -4,6 +4,12 @@ from __future__ import annotations
 from typing import List
 
 from .models import ScanResult, CleanupAction
+from .policy import (
+    effective_risk,
+    is_auto_safe_action,
+    is_executable_action,
+    reclaimable_size_mb,
+)
 from .doctor import DoctorReport
 
 try:
@@ -115,7 +121,7 @@ def print_actions_report(actions: List[CleanupAction]) -> None:
         _print("[green]未发现可清理项。[/green]" if _HAS_RICH else "未发现可清理项。")
         return
 
-    total_mb = sum(a.size_mb for a in actions)
+    total_mb = reclaimable_size_mb(actions)
     if _HAS_RICH:
         console.rule(f"[bold yellow]清理建议 (共 {len(actions)} 项，预计释放 {total_mb:.0f} MB)")
         t = Table(show_lines=True)
@@ -265,13 +271,16 @@ def print_before_after(before_mb: float, after_mb: float) -> None:
 
 def confirm_actions(actions: List[CleanupAction], auto_yes: bool = False) -> List[CleanupAction]:
     """交互式确认要执行的 actions，返回用户选中的。"""
-    if auto_yes:
-        return actions
+    executable_actions = [a for a in actions if is_executable_action(a)]
+    if auto_yes or not executable_actions:
+        return executable_actions
 
-    total_mb = sum(a.size_mb for a in actions)
+    actions = executable_actions
+    total_mb = reclaimable_size_mb(actions)
     risk_counts = {}
     for a in actions:
-        risk_counts[a.risk] = risk_counts.get(a.risk, 0) + 1
+        risk = effective_risk(a)
+        risk_counts[risk] = risk_counts.get(risk, 0) + 1
 
     print()
     _print(f"共 {len(actions)} 项，预计释放 {total_mb:.0f} MB", style="bold")
@@ -280,8 +289,9 @@ def confirm_actions(actions: List[CleanupAction], auto_yes: bool = False) -> Lis
 
     selected = []
     for i, a in enumerate(actions, 1):
-        prompt = f"[{i}/{len(actions)}] {a.name} ({a.risk} | {a.size_mb:.0f}MB) - {a.suggestion[:40]}"
-        default_yes = a.risk == "safe"
+        risk = effective_risk(a)
+        prompt = f"[{i}/{len(actions)}] {a.name} ({risk} | {a.size_mb:.0f}MB) - {a.suggestion[:40]}"
+        default_yes = is_auto_safe_action(a)
         if _HAS_RICH:
             ok = Confirm.ask(prompt, default=default_yes)
         else:

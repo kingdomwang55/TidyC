@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Iterable
 
 from .models import CleanupAction, ScanResult
+from .policy import reclaimable_size_mb
 
 
 def build_plan(scan: ScanResult, actions: Iterable[CleanupAction]) -> dict:
@@ -18,7 +19,7 @@ def build_plan(scan: ScanResult, actions: Iterable[CleanupAction]) -> dict:
         "generated_at": datetime.now().astimezone().isoformat(),
         "summary": {
             "action_count": len(action_list),
-            "estimated_reclaim_mb": round(sum(a.size_mb for a in action_list), 1),
+            "estimated_reclaim_mb": reclaimable_size_mb(action_list),
             "risk_counts": _risk_counts(action_list),
             "source_counts": _source_counts(action_list),
         },

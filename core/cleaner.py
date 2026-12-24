@@ -5,6 +5,7 @@ import os
 from typing import List
 
 from .models import CleanupAction
+from .policy import effective_risk
 from . import safety
 from .safety import logger
 from .audit import AuditLog
@@ -18,7 +19,7 @@ class Cleaner:
         self.audit = audit
 
     def execute(self, actions: List[CleanupAction]) -> dict:
-        """执行清理，返回统计 {success, failed, skipped, freed_mb}。"""
+        """执行清理，返回统计 {success, failed, skipped, freed_mb, completed_paths}。"""
         stats = {"success": 0, "failed": 0, "skipped": 0, "freed_mb": 0.0, "completed_paths": []}
 
         for action in actions:
@@ -29,92 +30,110 @@ class Cleaner:
                 stats["skipped"] += 1
                 continue
 
-            if action.risk == "high":
+            if effective_risk(action) == "high":
                 logger.warning(f"跳过高风险项（需人工处理）: {action.path}")
                 self._audit("action_skipped", action, reason="high_risk")
                 stats["skipped"] += 1
                 continue
 
-            ok = self._execute_one(action)
-            if ok:
+            status, freed_mb, completed = self._execute_one(action)
+            if status == "success":
                 stats["success"] += 1
-                stats["freed_mb"] += action.size_mb
-                stats["completed_paths"].append(action.path)
+                stats["freed_mb"] += freed_mb
+            elif status == "skipped":
+                stats["skipped"] += 1
             else:
                 stats["failed"] += 1
+            if completed:
+                stats["completed_paths"].append(action.path)
 
         logger.info(f"清理完成: 成功 {stats['success']} / 失败 {stats['failed']} / "
                     f"跳过 {stats['skipped']} / 释放 {stats['freed_mb']:.0f} MB")
         return stats
 
-    def _execute_one(self, action: CleanupAction) -> bool:
-        """执行单条 action。"""
+    def _execute_one(self, action: CleanupAction) -> tuple[str, float, bool]:
+        """执行单条 action，返回 (status, freed_mb, completed_for_tui_refresh)。"""
+        if action.action == "skip":
+            logger.info(f"跳过不可执行项: {action.path}")
+            self._audit("action_skipped", action, reason="skip_action")
+            return "skipped", 0.0, False
+
         logger.info(f"处理: {action.name} ({action.action}) → {action.path}")
 
         if self.dry_run:
             logger.info(f"[DRY-RUN] 本应执行 {action.action}: {action.path}")
             self._audit("action_dry_run", action)
-            return True
+            return "success", action.size_mb, True
 
         try:
             if action.action == "delete_dir":
-                if os.path.exists(action.path):
-                    ok = safety.send_to_trash(action.path)
-                    if ok:
-                        self._audit(
-                            "action_success", action,
-                            recovery={
-                                "type": "recycle_bin",
-                                "original_path": action.path,
-                                "hint": "Open Windows Recycle Bin and restore this original path.",
-                            },
-                        )
-                    return ok
-                logger.info(f"路径不存在，跳过: {action.path}")
-                self._audit("action_skipped", action, reason="path_missing")
-                return True
-
-            elif action.action == "delete_contents":
-                if os.path.exists(action.path):
-                    deleted = safety.delete_contents(action.path)
+                if not os.path.exists(action.path):
+                    logger.info(f"路径不存在，跳过: {action.path}")
+                    self._audit("action_skipped", action, reason="path_missing")
+                    return "skipped", 0.0, True
+                if safety.send_to_trash(action.path):
                     self._audit(
                         "action_success", action,
-                        deleted_items=deleted,
                         recovery={
                             "type": "recycle_bin",
-                            "original_paths": deleted,
-                            "hint": "Open Windows Recycle Bin and restore the deleted child items.",
+                            "original_path": action.path,
+                            "hint": "Open Windows Recycle Bin and restore this original path.",
                         },
                     )
-                    return True
-                logger.info(f"路径不存在，跳过: {action.path}")
-                self._audit("action_skipped", action, reason="path_missing")
-                return True
+                    return "success", action.size_mb, True
+                self._audit("action_failed", action, reason="send_to_trash_failed")
+                return "failed", 0.0, False
+
+            elif action.action == "delete_contents":
+                if not os.path.exists(action.path):
+                    logger.info(f"路径不存在，跳过: {action.path}")
+                    self._audit("action_skipped", action, reason="path_missing")
+                    return "skipped", 0.0, True
+                deleted, failed = safety.delete_contents(action.path)
+                if failed:
+                    logger.error(
+                        f"部分或全部子项无法移入回收站: {action.path}（失败 {len(failed)} 项）"
+                    )
+                    self._audit(
+                        "action_failed", action, reason="delete_contents_failed",
+                        deleted_items=deleted, failed_items=failed,
+                    )
+                    return "failed", 0.0, False
+                if not deleted:
+                    logger.info(f"目录为空，无需清理: {action.path}")
+                    self._audit("action_skipped", action, reason="empty_dir")
+                    return "skipped", 0.0, True
+                self._audit(
+                    "action_success", action,
+                    deleted_items=deleted,
+                    recovery={
+                        "type": "recycle_bin",
+                        "original_paths": deleted,
+                        "hint": "Open Windows Recycle Bin and restore the deleted child items.",
+                    },
+                )
+                return "success", action.size_mb, True
 
             elif action.action == "shell_cmd":
                 if not action.cmd:
                     self._audit("action_failed", action, reason="missing_cmd")
-                    return False
+                    return "failed", 0.0, False
                 rc, out = safety.run_shell_cmd(action.cmd)
                 if rc == 0:
                     self._audit("action_success", action, command=action.cmd, output=out)
-                    return True
+                    return "success", action.size_mb, True
                 logger.error(f"命令失败: {out}")
                 self._audit("action_failed", action, command=action.cmd, output=out)
-                return False
-
-            elif action.action == "skip":
-                self._audit("action_skipped", action, reason="skip_action")
-                return True
+                return "failed", 0.0, False
 
             else:
                 logger.warning(f"未知动作类型: {action.action}")
                 self._audit("action_failed", action, reason="unknown_action")
-                return False
+                return "failed", 0.0, False
         except Exception as e:
             logger.error(f"执行异常 {action.path}: {e}")
             self._audit("action_failed", action, error=str(e))
-            return False
+            return "failed", 0.0, False
 
     def _audit(self, event_type: str, action: CleanupAction, **fields) -> None:
         if not self.audit:

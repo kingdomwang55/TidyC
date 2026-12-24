@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 
 from core.doctor import DoctorReport
 from core.models import CleanupAction, ScanResult
+from core.policy import is_auto_safe_action, is_executable_action
 
 
 @dataclass
@@ -20,20 +21,19 @@ class TuiState:
     def auto_select_safe(self) -> None:
         self.selected = {
             i for i, action in enumerate(self.actions)
-            if action.risk == "safe" and action.action != "skip"
+            if is_auto_safe_action(action)
         }
 
     def selected_actions(self) -> list[CleanupAction]:
         return [
             action for i, action in enumerate(self.actions)
-            if i in self.selected and action.risk != "high" and action.action != "skip"
+            if i in self.selected and is_executable_action(action)
         ]
 
     def is_selectable(self, index: int) -> bool:
         if index < 0 or index >= len(self.actions):
             return False
-        action = self.actions[index]
-        return action.risk != "high" and action.action != "skip"
+        return is_executable_action(self.actions[index])
 
     def toggle(self, index: int) -> bool:
         if not self.is_selectable(index):

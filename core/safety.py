@@ -77,16 +77,24 @@ def send_to_trash(path: str) -> bool:
         return False
 
 
-def delete_contents(path: str) -> list[str]:
-    """清空目录内容（保留目录本身），返回已移入回收站的路径。"""
+def delete_contents(path: str) -> tuple[list[str], list[str]]:
+    """清空目录内容（保留目录本身），返回 (已移入回收站路径, 失败路径)。"""
     p = Path(path)
     if not p.exists():
-        return []
+        return [], []
+    try:
+        items = list(p.iterdir())
+    except OSError as e:
+        logger.error(f"读取目录失败 {path}: {e}")
+        return [], [path]
     deleted = []
-    for item in p.iterdir():
+    failed = []
+    for item in items:
         if send_to_trash(str(item)):
             deleted.append(str(item))
-    return deleted
+        else:
+            failed.append(str(item))
+    return deleted, failed
 
 
 def run_shell_cmd(cmd: str) -> tuple:
