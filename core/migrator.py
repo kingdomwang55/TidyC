@@ -11,7 +11,7 @@ from . import safety
 from .safety import logger
 from .analyzer import load_rules, _expand
 from .utils import dir_size_mb
-from .audit import AuditLog
+from .audit import AuditLog, record_outcome
 
 
 class Migrator:
@@ -21,6 +21,7 @@ class Migrator:
         self.target_drive = target_drive
         self.dry_run = dry_run
         self.audit = audit
+        self.audit_error = None
 
     def list_candidates(self) -> List[dict]:
         """列出所有迁移候选规则（含源路径是否存在、大小）。"""
@@ -220,4 +221,7 @@ class Migrator:
 
     def _audit(self, event_type: str, **fields) -> None:
         if self.audit:
-            self.audit.event(event_type, **fields)
+            if event_type == "migration_started":
+                self.audit.event(event_type, **fields)
+            else:
+                self.audit_error = record_outcome(self.audit, event_type, **fields)

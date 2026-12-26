@@ -23,7 +23,12 @@ tidyc tui --restore-point
 
 ## First screen
 
-The app has two tabs:
+The app has four tabs. Press L or use the top-right language button. Launch with tidyc --lang en tui or tidyc --lang zh tui for a one-session override.
+
+- **Disk history** shows C: usage and directory changes. Choose 7, 30 or 90 days ending at the latest snapshot. Capture runs a fresh scan. Refresh reloads local history without scanning. The chart follows sample order, with the newest point on the right. The table shows the latest sample first. A positive change means more space used.
+- **空间趋势** 按采集顺序显示 C 盘用量。点击“采集快照”会重新扫描，点击“刷新历史”只重读本地记录。至少两次快照后才显示增减。只有首尾均出现的目录参与比较。
+
+- **Large files** scans C: on demand. Cancel at any time. Results are read-only and show up to 200 files of at least 500 MiB. Permission errors indicate partial coverage.
 
 - **Cleanup**: scan C drive/AppData, review cleanup actions, dry-run or execute.
 - **Doctor**: assess whether the workstation is suitable for intensive AI coding.
@@ -31,9 +36,7 @@ The app has two tabs:
 The Cleanup tab scans and analyzes your system on startup. This can take a
 minute on a large C drive.
 
-The top-left Header menu is labeled **MENU** instead of a subtle icon. The title
-bar below it also lists the main actions directly, so the app remains usable even
-if you ignore the menu.
+The upper-left menu opens the command palette. The toolbar and bottom row show keyboard shortcuts.
 
 After analysis, the table shows:
 

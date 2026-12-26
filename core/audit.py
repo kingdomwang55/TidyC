@@ -30,6 +30,22 @@ class AuditLog:
             f.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
 
 
+def record_outcome(audit, event_type: str, **fields) -> str | None:
+    """After an operation, keep its result even if the audit device fails."""
+    try:
+        audit.event(event_type, **fields)
+    except Exception as exc:
+        return f"{event_type}: {exc}"
+    return None
+
+
+def finish_cleanup(audit, stats: dict, plan_file: str) -> None:
+    if not stats.get("audit_error"):
+        error = record_outcome(audit, "execution_summary", stats=stats, plan_file=plan_file)
+        if error:
+            stats["audit_error"] = error
+
+
 def read_latest_event(path: str, event_type: Optional[str] = None) -> Optional[dict]:
     """Return the last event from an audit JSONL file, optionally filtered by type."""
     latest = None

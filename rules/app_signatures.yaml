@@ -163,3 +163,54 @@ rules:
     action: delete_dir
     risk: low
     suggestion: "企业微信历史更新缓存，删除不影响当前版本"
+
+  # 仅报告常见默认位置，不自动清理依赖、模型或调试资料。
+
+  - id: codex_logs
+    name: "Codex 日志"
+    path: "${USERPROFILE}/.codex/log"
+    action: skip
+    risk: medium
+    suggestion: "仅查看。检查保留期限，排错期间保留日志"
+
+  - id: claude_debug
+    name: "Claude Code 调试日志"
+    path: "${USERPROFILE}/.claude/debug"
+    action: skip
+    risk: medium
+    suggestion: "仅查看。先确认调试任务已结束，保留会话与配置"
+
+  - id: maven_repository
+    name: "Maven 本地仓库"
+    path: "${USERPROFILE}/.m2/repository"
+    action: skip
+    risk: medium
+    suggestion: "仅查看。可能含本地发布的依赖，先检查项目及离线构建需求"
+
+  - id: gradle_caches
+    name: "Gradle 构建缓存"
+    path: "${USERPROFILE}/.gradle/caches"
+    action: skip
+    risk: medium
+    suggestion: "仅查看。通过 Gradle 管理缓存，确认离线构建需求"
+
+  - id: nuget_packages
+    name: "NuGet 本地包"
+    path: "${USERPROFILE}/.nuget/packages"
+    action: skip
+    risk: medium
+    suggestion: "仅查看。确认私有源和离线包可用，再通过 NuGet 管理"
+
+  - id: ollama_models
+    name: "Ollama 模型"
+    path: "${USERPROFILE}/.ollama/models"
+    action: skip
+    risk: medium
+    suggestion: "仅查看。通过 Ollama 核对已安装模型，优先考虑迁移"
+
+  - id: huggingface_hub
+    name: "Hugging Face 模型缓存"
+    path: "${USERPROFILE}/.cache/huggingface/hub"
+    action: skip
+    risk: medium
+    suggestion: "仅查看。检查引用和下载成本，保留仍在使用的版本"

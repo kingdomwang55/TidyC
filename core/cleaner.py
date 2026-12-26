@@ -5,10 +5,11 @@ import os
 from typing import List
 
 from .models import CleanupAction
+from .files import unchanged
 from .policy import effective_risk
 from . import safety
 from .safety import logger
-from .audit import AuditLog
+from .audit import AuditLog, record_outcome
 
 
 class Cleaner:
@@ -22,7 +23,12 @@ class Cleaner:
         """执行清理，返回统计 {success, failed, skipped, freed_mb, completed_paths}。"""
         stats = {"success": 0, "failed": 0, "skipped": 0, "freed_mb": 0.0, "completed_paths": []}
 
-        for action in actions:
+        self.changed_files = 0
+        self.audit_error = None
+        for index, action in enumerate(actions):
+            if self.audit_error:
+                stats["not_started"] = len(actions) - index
+                break
             # 安全校验
             if safety.is_whitelisted(action.path):
                 logger.warning(f"跳过白名单路径: {action.path}")
@@ -47,8 +53,12 @@ class Cleaner:
             if completed:
                 stats["completed_paths"].append(action.path)
 
+        stats["changed_files"] = self.changed_files
+        if self.audit_error:
+            stats["audit_error"] = self.audit_error
+            logger.error("审计中断，已停止后续操作: %s", self.audit_error)
         logger.info(f"清理完成: 成功 {stats['success']} / 失败 {stats['failed']} / "
-                    f"跳过 {stats['skipped']} / 释放 {stats['freed_mb']:.0f} MB")
+                    f"跳过 {stats['skipped']} / 处理量估计 {stats['freed_mb']:.0f} MB")
         return stats
 
     def _execute_one(self, action: CleanupAction) -> tuple[str, float, bool]:
@@ -89,30 +99,53 @@ class Cleaner:
                     logger.info(f"路径不存在，跳过: {action.path}")
                     self._audit("action_skipped", action, reason="path_missing")
                     return "skipped", 0.0, True
-                deleted, failed = safety.delete_contents(action.path)
+                moved_mb = action.size_mb
+                if action.candidates is not None:
+                    deleted, failed, changed = [], [], []
+                    moved_mb = 0.0
+                    for item in action.candidates:
+                        if not unchanged(action.path, item):
+                            changed.append(item.path)
+                        elif safety.send_to_trash(item.path):
+                            deleted.append(item.path)
+                            moved_mb += item.size / 1024**2
+                        else:
+                            failed.append(item.path)
+                    if changed:
+                        self.changed_files += len(changed)
+                        logger.warning("已跳过 %d 个变化或无法核实的文件", len(changed))
+                elif action.rule_id == "user_temp":
+                    self._audit("action_skipped", action, reason="missing_snapshot")
+                    return "skipped", 0.0, False
+                else:
+                    changed = []
+                    deleted, failed = safety.delete_contents(action.path)
                 if failed:
                     logger.error(
                         f"部分或全部子项无法移入回收站: {action.path}（失败 {len(failed)} 项）"
                     )
                     self._audit(
                         "action_failed", action, reason="delete_contents_failed",
-                        deleted_items=deleted, failed_items=failed,
+                        deleted_items=deleted, failed_items=failed, changed_items=changed,
                     )
                     return "failed", 0.0, False
                 if not deleted:
+                    if changed:
+                        self._audit("action_skipped", action, reason="changed", changed_items=changed)
+                        return "skipped", 0.0, True
                     logger.info(f"目录为空，无需清理: {action.path}")
                     self._audit("action_skipped", action, reason="empty_dir")
                     return "skipped", 0.0, True
                 self._audit(
                     "action_success", action,
-                    deleted_items=deleted,
+                    deleted_items=deleted, changed_items=changed,
                     recovery={
                         "type": "recycle_bin",
                         "original_paths": deleted,
                         "hint": "Open Windows Recycle Bin and restore the deleted child items.",
                     },
                 )
-                return "success", action.size_mb, True
+                return "success", moved_mb, True
 
             elif action.action == "shell_cmd":
                 if not action.cmd:
@@ -138,8 +171,8 @@ class Cleaner:
     def _audit(self, event_type: str, action: CleanupAction, **fields) -> None:
         if not self.audit:
             return
-        self.audit.event(
-            event_type,
+        self.audit_error = record_outcome(
+            self.audit, event_type,
             action=action.to_dict(),
             dry_run=self.dry_run,
             **fields,

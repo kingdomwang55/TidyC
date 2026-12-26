@@ -15,6 +15,11 @@ DETECTORS = {"path_exists", "jetbrains_old_versions", "browser_caches"}
 def validate_rule_files(rules_dir: Path) -> list[str]:
     """Validate built-in and contrib rule YAML files."""
     errors: list[str] = []
+    required = {"safe_cleanup.yaml": "rules", "app_signatures.yaml": "rules",
+                "migration_candidates.yaml": "candidates", "heuristic_patterns.yaml": "patterns"}
+    for filename in required:
+        if not (rules_dir / filename).is_file():
+            errors.append(f"Missing required rules: {rules_dir / filename}")
     for path in _rule_files(rules_dir):
         try:
             data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
@@ -22,6 +27,12 @@ def validate_rule_files(rules_dir: Path) -> list[str]:
             errors.append(f"{path}: YAML parse failed: {exc}")
             continue
 
+        if not isinstance(data, dict):
+            errors.append(f"{path}: expected a mapping")
+            continue
+        if path.name in required and not data.get(required[path.name]):
+            errors.append(f"{path}: empty or missing {required[path.name]}")
+            continue
         if path.name == "heuristic_patterns.yaml":
             errors.extend(_validate_heuristic_file(path, data))
         elif path.name == "migration_candidates.yaml":
@@ -54,6 +65,10 @@ def _validate_rules_file(path: Path, data: dict) -> list[str]:
         _validate_enum(rule, "action", ACTION_TYPES, prefix, errors)
         _validate_enum(rule, "risk", RISK_LEVELS, prefix, errors)
         _validate_safe_action(rule, prefix, errors)
+        if "min_age_days" in rule:
+            days = rule["min_age_days"]
+            if type(days) is not int or days < 1 or rule.get("action") != "delete_contents":
+                errors.append(f"{prefix}: min_age_days requires positive days and delete_contents")
         detector = rule.get("detector", "path_exists")
         if detector not in DETECTORS:
             errors.append(f"{prefix}: unknown detector '{detector}'")

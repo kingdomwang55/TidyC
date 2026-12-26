@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import ntpath
 import os
 import subprocess
 import sys
@@ -44,10 +45,10 @@ def setup_logging(log_file: str = "cleanup.log") -> None:
 
 def is_whitelisted(path: str) -> bool:
     """路径是否在白名单内（永不触碰）。"""
-    norm = os.path.normpath(path).lower()
+    norm = ntpath.normcase(ntpath.normpath(path))
     for prefix in WHITELIST_PREFIXES:
-        p = os.path.normpath(prefix).lower()
-        if norm == p or norm.startswith(p + os.sep):
+        p = ntpath.normcase(ntpath.normpath(prefix))
+        if norm == p or norm.startswith(p + ntpath.sep):
             return True
     return False
 

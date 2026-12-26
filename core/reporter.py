@@ -250,23 +250,26 @@ def _print_plan(title: str, items: list[str]) -> None:
             print(f"{index}. {item}")
 
 
-def print_before_after(before_mb: float, after_mb: float) -> None:
+def print_before_after(before_mb: float | None, after_mb: float | None) -> None:
     """打印清理前后对比。"""
-    freed = before_mb - after_mb
+    if before_mb is None or after_mb is None:
+        _print("无法读取 C 盘可用空间，净变化未知。")
+        return
+    freed = after_mb - before_mb
     if _HAS_RICH:
         console.rule("[bold green]清理结果")
         t = Table(show_header=False)
         t.add_column(justify="right", style="cyan")
         t.add_column()
-        t.add_row("清理前剩余", f"{before_mb:.0f} MB")
-        t.add_row("清理后剩余", f"{after_mb:.0f} MB")
-        t.add_row("本次释放", f"[bold green]{freed:.0f} MB[/]")
+        t.add_row("清理前剩余", f"{before_mb:.0f} MiB")
+        t.add_row("清理后剩余", f"{after_mb:.0f} MiB")
+        t.add_row("可用空间净变化", f"{freed:+.0f} MiB")
         console.print(t)
     else:
         print(f"\n=== 清理结果 ===")
-        print(f"  清理前剩余: {before_mb:.0f} MB")
-        print(f"  清理后剩余: {after_mb:.0f} MB")
-        print(f"  本次释放: {freed:.0f} MB")
+        print(f"  清理前剩余: {before_mb:.0f} MiB")
+        print(f"  清理后剩余: {after_mb:.0f} MiB")
+        print(f"  可用空间净变化: {freed:+.0f} MiB")
 
 
 def confirm_actions(actions: List[CleanupAction], auto_yes: bool = False) -> List[CleanupAction]:
@@ -306,10 +309,10 @@ def confirm_actions(actions: List[CleanupAction], auto_yes: bool = False) -> Lis
     return selected
 
 
-def get_c_drive_free_mb() -> float:
+def get_c_drive_free_mb() -> float | None:
     """获取 C 盘当前剩余空间(MB)。"""
     try:
         import shutil
         return shutil.disk_usage("C:\\").free / (1024 * 1024)
-    except Exception:
-        return 0.0
+    except OSError:
+        return None

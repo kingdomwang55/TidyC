@@ -49,12 +49,13 @@ $result.system = [PSCustomObject]@{
 
 # --- 2. Disk usage ---
 $disks = @(Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3" | ForEach-Object {
+    if ($null -eq $_.Size -or $null -eq $_.FreeSpace) { return }
     $total = [double]$_.Size
     $free = [double]$_.FreeSpace
     [PSCustomObject]@{
         drive    = $_.DeviceID
-        total_gb = [math]::Round($total / 1GB, 1)
-        free_gb  = [math]::Round($free / 1GB, 1)
+        total_gb = [math]::Round($total / 1GB, 4)
+        free_gb  = [math]::Round($free / 1GB, 4)
         used_pct = if ($total -gt 0) { [math]::Round(($total - $free) / $total * 100, 1) } else { 0 }
     }
 })

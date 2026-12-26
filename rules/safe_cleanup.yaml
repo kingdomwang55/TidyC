@@ -10,7 +10,8 @@ rules:
     path: "${LOCALAPPDATA}/Temp"
     action: delete_contents
     risk: low
-    suggestion: "用户临时文件，通常可清理；建议先关闭正在安装/运行的软件"
+    min_age_days: 1
+    suggestion: "仅处理预览清单中未变化的旧文件，请先关闭安装程序"
 
   - id: windows_temp
     name: "Windows 临时文件"

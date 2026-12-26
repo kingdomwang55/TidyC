@@ -13,6 +13,10 @@ scan:
   min_size_mb: 50          # AppData 目录最小显示阈值
   deep: false              # 是否深扫 C:\ 顶层（较慢）
 
+# 成功的 TUI 清理页扫描和完整 CLI scan 自动保存本地统计，不含文件清单
+history:
+  auto_save: true
+
 # 迁移配置
 migration:
   target_drive: "D:"       # 默认迁移目标盘

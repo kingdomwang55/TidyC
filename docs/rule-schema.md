@@ -49,6 +49,7 @@ rules:
 Supported detectors:
 
 - `path_exists`: expands environment variables and optional glob wildcards.
+- `min_age_days` accepts a positive integer for `delete_contents` path rules. The user Temp rule defaults to one day. Only regular files from the preview are eligible. The cleaner rechecks file identity, size and timestamps and skips links, changed files and unreadable entries. Plans include file paths.
 - `jetbrains_old_versions`: scans `scan_path`, groups JetBrains product versions,
   keeps `keep_latest`, and treats lower-version directories modified within
   `active_grace_days` as `medium`/`skip` instead of delete candidates.

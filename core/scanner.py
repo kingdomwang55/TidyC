@@ -85,6 +85,8 @@ def _run_powershell(script: Path, args: list, timeout: int = 300, cancel_event=N
 
 
 def _parse_entries(raw: list) -> list:
+    if isinstance(raw, dict):
+        raw = [raw]  # PowerShell unwraps a single directory.
     return [DirEntry(
         name=e.get("name", ""),
         path=e.get("path", ""),
@@ -102,7 +104,7 @@ def scan_system(min_size_mb: int = 50, deep: bool = False, cancel_event=None) ->
     raw = _run_powershell(_SCRIPTS_DIR / "scan_system.ps1", args, cancel_event=cancel_event)
 
     if not raw:
-        return ScanResult()
+        return ScanResult(scan_error="系统扫描不完整，请检查 PowerShell、权限或超时信息")
 
     sys_raw = raw.get("system", {})
     system = SystemInfo(

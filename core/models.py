@@ -4,6 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field, asdict
 from typing import Optional
 
+from .files import Candidate
+
 
 @dataclass
 class SystemInfo:
@@ -50,6 +52,7 @@ class ScanResult:
     windows_cache: list = field(default_factory=list)
     top_processes: list = field(default_factory=list)
     generated_at: str = ""
+    scan_error: str = ""
 
 
 # 风险等级：safe < low < medium < high
@@ -71,6 +74,7 @@ class CleanupAction:
     cmd: Optional[str] = None      # shell_cmd 时的命令
     target_path: Optional[str] = None  # migrate 时的目标路径
     rule_id: Optional[str] = None  # 来源规则 id
+    candidates: list[Candidate] | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)

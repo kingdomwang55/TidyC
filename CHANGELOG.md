@@ -4,7 +4,26 @@ All notable changes to this project will be documented here.
 
 This project follows a pragmatic pre-1.0 changelog. Dates use ISO format.
 
-## Unreleased
+## 0.2.0 - 2026-12-26
+
+### Added
+
+- Switch the terminal interface between English and Chinese with L.
+- Inspect large files without adding them to cleanup. List supported targets with `tidyc targets` and scan individual rules with `tidyc scan --target user_temp`.
+- Capture local C: usage with `tidyc snapshot` and compare measurements with `tidyc growth --days 7`. Full scans record directory sizes and paths locally by default. Set `history.auto_save` to false for manual snapshots only.
+- Review Codex, Claude Code, Maven, Gradle, NuGet, Ollama and Hugging Face storage.
+
+### Changed
+
+- User Temp cleanup only considers files at least one day old. Files changed since preview are skipped.
+- Audit failures preserve completed cleanup results and stop subsequent actions.
+
+### Fixed
+
+- Preserve existing files during output checks, package runtime resources for standard installs and reject missing or empty rule sets.
+- Report the correct sign for free-space changes and block cleanup after a failed system scan.
+
+## Earlier releases
 
 ### Added
 

@@ -18,6 +18,7 @@ from typing import List, Optional, Set
 import yaml
 
 from .models import CleanupAction
+from .files import old_files
 from .paths import resource_path
 from .policy import is_executable_action, normalize_risk
 from .safety import assess_risk
@@ -129,8 +130,33 @@ class RuleAnalyzer:
 
         actions = []
         for m in matches:
-            size_mb = dir_size_mb(m)
-            if size_mb < 1:
+            candidates = None
+            suggestion = rule.get("suggestion", "")
+            if "min_age_days" in rule or rule.get("id") == "user_temp":
+                # Never let a generic rule reselect fresh files below this directory.
+                self._blocked_subtrees.add(os.path.normpath(m).lower())
+                self._covered.add(os.path.normpath(m).lower())
+                days = rule.get("min_age_days", 1)
+                if type(days) is not int or days < 1 or rule.get("action") != "delete_contents":
+                    continue
+                try:
+                    candidates, coverage = old_files(m, days)
+                except OSError as exc:
+                    actions.append(CleanupAction("无法检查临时目录", m, 0, action="skip",
+                                                 suggestion=str(exc), rule_id=rule.get("id")))
+                    continue
+                size_mb = sum(f.size for f in candidates) / 1024**2
+                suggestion = f"至少 {days} 天 · {len(candidates)} 个文件。{suggestion}"
+                if coverage.errors or coverage.denied:
+                    suggestion += f" 无法读取 {coverage.errors + coverage.denied} 项。"
+                if not candidates:
+                    if coverage.errors or coverage.denied:
+                        actions.append(CleanupAction(rule["name"], m, 0, action="skip",
+                                                     suggestion=suggestion, rule_id=rule.get("id")))
+                    continue
+            else:
+                size_mb = dir_size_mb(m)
+            if candidates is None and size_mb < 1:
                 continue
             action_type = rule.get("action", "delete_dir")
             actions.append(CleanupAction(
@@ -140,7 +166,7 @@ class RuleAnalyzer:
                 risk=normalize_risk(action_type, assess_risk(m, rule.get("risk", "medium"))),
                 action=action_type,
                 source="rule",
-                suggestion=rule.get("suggestion", ""),
+                suggestion=suggestion, candidates=candidates,
                 cmd=rule.get("cmd"),
                 rule_id=rule.get("id"),
             ))
@@ -399,7 +425,7 @@ class RuleAnalyzer:
         return {"action": action, "risk": risk, "suggestion": text}
 
     def _llm_fallback(self, scan_result, existing_actions: List[CleanupAction]) -> List[CleanupAction]:
-        covered = [a.path for a in existing_actions]
+        covered = [a.path for a in existing_actions] + list(self._blocked_subtrees)
 
         candidates = []
         for e in (scan_result.appdata_local + scan_result.appdata_roaming):

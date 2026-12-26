@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import sys
+import tempfile
+import ntpath
 from pathlib import Path
 import os
 
@@ -14,7 +16,9 @@ def resource_root() -> Path:
     """Root containing bundled read-only resources such as rules and scripts."""
     if is_frozen():
         return Path(getattr(sys, "_MEIPASS")).resolve()
-    return Path(__file__).resolve().parent.parent
+    root = Path(__file__).resolve().parent.parent
+    bundled = root / "tidyc_resources"
+    return bundled if bundled.is_dir() else root
 
 
 def app_root() -> Path:
@@ -32,14 +36,15 @@ def app_path(*parts: str) -> Path:
     return app_root().joinpath(*parts)
 
 
-def user_data_root() -> Path:
+def user_data_root(*, create=True) -> Path:
     """Writable per-user directory used when cwd is unsafe or read-only."""
     base = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA")
     if base:
         root = Path(base) / "TidyC"
     else:
         root = Path.home() / ".tidyc"
-    root.mkdir(parents=True, exist_ok=True)
+    if create:
+        root.mkdir(parents=True, exist_ok=True)
     return root
 
 
@@ -52,17 +57,15 @@ def _is_windows_system_path(path: Path) -> bool:
         windows_root = Path(windir).resolve()
     except OSError:
         return False
-    system32 = windows_root / "System32"
-    return resolved == windows_root or resolved == system32
+    root = ntpath.normcase(windows_root)
+    return ntpath.normcase(resolved) in (root, ntpath.join(root, "system32"))
 
 
 def _can_write_directory(path: Path) -> bool:
     try:
         path.mkdir(parents=True, exist_ok=True)
-        probe = path / ".tidyc-write-test"
-        probe.write_text("ok", encoding="utf-8")
-        probe.unlink(missing_ok=True)
-        return True
+        with tempfile.NamedTemporaryFile(dir=path, prefix=".tidyc-write-"):
+            return True
     except OSError:
         return False
 

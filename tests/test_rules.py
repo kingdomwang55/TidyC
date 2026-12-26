@@ -49,7 +49,9 @@ def test_validate_rule_files():
 
 
 def test_path_expand():
-    expanded = _expand("${LOCALAPPDATA}/Temp", "D:")
+    from unittest.mock import patch
+    with patch.dict(os.environ, LOCALAPPDATA=r"C:\Users\Test\Local"):
+        expanded = _expand("${LOCALAPPDATA}/Temp", "D:")
     assert "%" not in expanded
     assert "$" not in expanded
     expanded2 = _expand("${TARGET_DRIVE}/Data", "E:")
@@ -1388,6 +1390,396 @@ def test_jetbrains_recently_active_old_version_is_skipped():
         assert "可能仍在使用" in action.suggestion
     finally:
         sh.rmtree(tmp, ignore_errors=True)
+
+
+def test_output_probe_preserves_existing_file():
+    from core.paths import _can_write_directory
+    with tempfile.TemporaryDirectory() as tmp:
+        marker = Path(tmp) / ".tidyc-write-test"
+        marker.write_bytes(b"keep")
+        assert _can_write_directory(Path(tmp))
+        assert marker.read_bytes() == b"keep"
+        assert list(Path(tmp).iterdir()) == [marker]
+
+
+def test_missing_and_empty_rules_fail_validation():
+    from core.rule_validator import validate_rule_files
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        assert len(validate_rule_files(root)) == 4
+        (root / "safe_cleanup.yaml").write_text("rules: []", encoding="utf-8")
+        assert any("empty" in error for error in validate_rule_files(root))
+
+
+def test_audit_failure_preserves_result_and_stops_batch():
+    from unittest.mock import Mock, patch
+    from core.cleaner import Cleaner
+    from core.audit import finish_cleanup
+    action = CleanupAction("cache", "sample", 3, action="shell_cmd", cmd="mock")
+    for rc in (0, 1):
+        audit = Mock()
+        audit.event.side_effect = OSError("full")
+        with patch("core.safety.run_shell_cmd", return_value=(rc, "")) as command:
+            stats = Cleaner(audit=audit).execute([action, action])
+            finish_cleanup(audit, stats, "plan")
+        assert command.call_count == audit.event.call_count == 1
+        assert stats["not_started"] == 1 and "full" in stats["audit_error"]
+        assert stats["failed"] == rc and stats["success"] == 1 - rc
+        assert stats["completed_paths"] == ([] if rc else ["sample"])
+    stats = {"success": 1}
+    finish_cleanup(audit, stats, "plan")
+    assert stats["success"] == 1 and "execution_summary" in stats["audit_error"]
+
+
+def test_temp_snapshot_ignores_new_changed_and_recent_files():
+    import time
+    from unittest.mock import patch
+    from core.cleaner import Cleaner
+    from core.plan import build_plan
+    from core.models import ScanResult
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp).resolve()
+        old = time.time() - 3 * 86400
+        for name in ("keep", "changed", "recent", "gone"):
+            f = root / name
+            f.write_bytes(b"old")
+            if name != "recent":
+                os.utime(f, (old, old))
+        rule = next(r for r in load_rules("safe_cleanup.yaml") if r["id"] == "user_temp")
+        actions = RuleAnalyzer()._match_path_rule(dict(rule, path=str(root)))
+        assert len(actions) == 1
+        plan = build_plan(ScanResult(), actions)
+        assert len(plan["actions"][0]["candidates"]) == 3
+        json.dumps(plan)
+        (root / "changed").write_bytes(b"new")
+        (root / "gone").unlink()
+        (root / "new").write_bytes(b"new")
+        with patch("core.safety.send_to_trash", return_value=True) as move:
+            Cleaner(dry_run=True).execute(actions)
+            move.assert_not_called()
+            result = Cleaner().execute(actions)
+            move.assert_called_once_with(str(root / "keep"))
+        assert result["changed_files"] == 2 and result["freed_mb"] == 3 / 1024**2
+
+
+def test_large_files_read_only_and_bounded():
+    from threading import Event
+    from core.files import scan_large
+    from click.testing import CliRunner
+    from main import cli
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp).resolve()
+        for name, size in (("small", 1), ("disk.vhdx", 2**20), ("model.gguf", 2**21)):
+            with (root / name).open("wb") as stream:
+                stream.truncate(size)
+        report = scan_large(root, 1, 1)
+        assert report.matches == 2 and len(report.files) == 1
+        assert report.files[0]["kind"] == "模型"
+        event = Event()
+        event.set()
+        assert scan_large(root, cancel=event).coverage.cancelled
+        result = CliRunner().invoke(cli, ["large-files", "--root", str(root), "--min-size", "1", "--json"])
+        assert result.exit_code == 0, result.output
+        assert json.loads(result.output)["files"][1]["kind"] == "虚拟磁盘"
+        assert len(list(root.iterdir())) == 3
+
+
+def test_target_scan_only_reads_named_rules():
+    from click.testing import CliRunner
+    from unittest.mock import patch
+    from main import cli
+    from core.policy import is_executable_action
+    runner = CliRunner()
+    with runner.isolated_filesystem(), patch("main.scan_system") as scan:
+        with patch.dict(os.environ, USERPROFILE=str(Path.cwd())):
+            folder = Path(".m2/repository")
+            folder.mkdir(parents=True)
+            (folder / "local.jar").write_bytes(b"x" * 1024**2)
+            result = runner.invoke(cli, ["scan", "--target", "maven_repository"])
+            assert result.exit_code == 0 and "Maven" in result.output, result.output
+            assert runner.invoke(cli, ["scan", "--target", "unknown"]).exit_code != 0
+            rule = next(r for r in load_rules("app_signatures.yaml") if r["id"] == "maven_repository")
+            assert not is_executable_action(RuleAnalyzer()._match_app_rule(rule)[0])
+        scan.assert_not_called()
+
+
+def test_large_files_tab():
+    import asyncio
+    from unittest.mock import patch
+    from textual.widgets import TabbedContent, DataTable, Button, Static
+    from tui.app import DiskCleanerTUI
+    from core.files import LargeReport
+    from core.models import ScanResult
+
+    async def exercise():
+        app = DiskCleanerTUI(config={'language': 'zh', 'history': {'auto_save': False}})
+        populated = LargeReport(matches=1, files=[dict(
+            path="C:/test/[sample].gguf", size_bytes=1024**3, modified=1,
+            kind="模型", advice="核对用途",
+        )])
+        with patch("tui.app.scan_system", return_value=ScanResult()), patch.object(
+            RuleAnalyzer, "analyze", return_value=[]
+        ), patch("tui.app.scan_large", side_effect=[LargeReport(), PermissionError("denied"), populated]):
+            async with app.run_test(size=(140, 44)) as pilot:
+                await app.workers.wait_for_complete()
+                app.query_one(TabbedContent).active = "large-tab"
+                await pilot.pause()
+                for message in ("找到 0", "denied", "找到 1"):
+                    app.query_one("#large-start", Button).press()
+                    await pilot.pause()
+                    await app.workers.wait_for_complete()
+                    assert message in str(app.query_one("#large-status", Static).render())
+                    assert app.query_one("#large-results", DataTable).row_count == int(message == "找到 1")
+                    assert not app.query_one("#large-start", Button).disabled
+                app.state.actions = [CleanupAction("cache", "sample", 10, risk="safe",
+                                                   action="shell_cmd", cmd="mock")]
+                with patch.object(app, "_execute_selected") as execute:
+                    await pilot.press("a", "x", "ctrl+x")
+                    assert not app.state.selected
+                    execute.assert_not_called()
+    asyncio.run(exercise())
+
+
+def test_report_signed_free_delta_and_unavailable():
+    from contextlib import redirect_stdout
+    from unittest.mock import patch
+    from core import reporter
+    output = io.StringIO()
+    with patch.object(reporter, "_HAS_RICH", False), redirect_stdout(output):
+        reporter.print_before_after(100, 130)
+        reporter.print_before_after(130, 100)
+        reporter.print_before_after(None, 130)
+    assert "+30 MiB" in output.getvalue() and "-30 MiB" in output.getvalue()
+    assert "未知" in output.getvalue()
+
+
+def test_cleanup_cli_audit_faults():
+    from click.testing import CliRunner
+    from unittest.mock import Mock, patch
+    from core.models import ScanResult
+    import main
+    runner = CliRunner()
+    action = CleanupAction("cache", "sample", 10, risk="safe", action="shell_cmd", cmd="mock")
+    analyzer = Mock()
+    analyzer.analyze.return_value = [action]
+    for command in ("clean", "run"):
+        with runner.isolated_filesystem(), patch("main.scan_system", return_value=ScanResult()), \
+                patch("main._make_analyzer", return_value=analyzer), \
+                patch("main.get_c_drive_free_mb", return_value=100), \
+                patch("core.safety.run_shell_cmd", return_value=(0, "")) as execute:
+            with patch("main.AuditLog.event", side_effect=OSError("full")):
+                result = runner.invoke(main.cli, [command, "-y", "--execute"])
+                assert result.exit_code != 0
+                execute.assert_not_called()
+            with patch("main.AuditLog.event", side_effect=[None, None, OSError("full")]):
+                result = runner.invoke(main.cli, [command, "-y", "--execute"])
+                assert result.exit_code != 0 and "审计中断，成功 1" in result.output, result.output
+                assert "审计日志已保存" not in result.output
+                assert execute.call_count == 1
+
+
+def test_migration_outcome_survives_audit_failure():
+    from unittest.mock import Mock, patch
+    from core.migrator import Migrator
+    audit = Mock()
+    audit.event.side_effect = [None, OSError("full")]
+    migrator = Migrator(audit=audit)
+    with patch("core.migrator.os.path.exists", return_value=True), \
+            patch("core.migrator.os.path.islink", return_value=False), \
+            patch("core.migrator.os.path.splitdrive", side_effect=[("C:", ""), ("D:", "")]), \
+            patch.object(migrator, "_copy_tree", return_value=True), \
+            patch.object(migrator, "_verify", return_value=True), \
+            patch("core.migrator.os.rename"), patch("core.migrator.shutil.rmtree"), \
+            patch("core.safety.create_symlink", return_value=True):
+        assert migrator.migrate("source", "destination")
+        assert "migration_success" in migrator.audit_error
+
+
+def test_missing_scan_blocks_cleanup():
+    from click.testing import CliRunner
+    from unittest.mock import patch
+    from main import cli
+    runner = CliRunner()
+    with runner.isolated_filesystem(), patch("core.scanner._run_powershell", return_value={}), \
+            patch("main.Cleaner") as cleaner:
+        for command in ("clean", "run"):
+            result = runner.invoke(cli, [command, "--execute", "-y"])
+            assert result.exit_code != 0 and "扫描不完整" in result.output
+        cleaner.assert_not_called()
+
+
+def test_large_files_skips_links_and_counts_denied():
+    from core.files import scan_large
+    from unittest.mock import patch
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp).resolve()
+        blocked = root / "blocked"
+        blocked.mkdir()
+        other = root / "other"
+        other.mkdir()
+        try:
+            (root / "alias").symlink_to(other, target_is_directory=True)
+        except OSError:
+            linked = False
+        else:
+            linked = True
+        scan = os.scandir
+
+        def guarded(path):
+            if Path(path) == blocked:
+                raise PermissionError("denied")
+            return scan(path)
+
+        with patch("core.files.os.scandir", side_effect=guarded):
+            report = scan_large(root, 1)
+        assert report.coverage.denied == 1
+        if linked:
+            assert report.coverage.links == 1
+
+
+def _disk_sample(free, size):
+    from core.models import ScanResult, DiskInfo, DirEntry, ProcessInfo
+    return ScanResult(disks=[DiskInfo("C:", 256, free), DiskInfo("D:", 500, 200)],
+                      appdata_local=[DirEntry("App", r"C:\Data\App", size)],
+                      top_processes=[ProcessInfo(name="private-process")])
+
+
+def test_snapshot_growth_windows_and_privacy():
+    from unittest.mock import patch
+    from datetime import datetime, timedelta, timezone
+    from core import history
+    from core.models import DirEntry
+
+    now = datetime.now(timezone.utc)
+    with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, LOCALAPPDATA=tmp):
+        assert not history.growth()["trend"]
+        history.save(_disk_sample(100, 230), now - timedelta(days=15))
+        start = _disk_sample(80, 100)
+        start.windows_cache = [DirEntry("missing", r"C:\missing", 500),
+                               DirEntry("shrunk", r"C:\shrunk", 400)]
+        history.save(start, now - timedelta(days=2))
+        end = _disk_sample(70, 125)
+        end.appdata_local[0].path = "c:/DATA/app"
+        end.windows_cache = [DirEntry("shrunk", r"C:\shrunk", 300),
+                             DirEntry("duplicate", r"C:\Data\App", 180),
+                             DirEntry("different disk", r"D:\data", 10000)]
+        path = history.save(end, now)
+        assert "private-process" not in path.read_text(encoding="utf-8")
+        (path.parent / "disk-broken.json").write_bytes(b"{")
+        report = history.growth(7)
+        assert len(report["trend"]) == 2 and report["invalid"] == 1
+        assert report["used_delta_gib"] == 10 and report["free_delta_gib"] == -10
+        assert report["daily_gib"] == 5 and report["unmatched"] == 1
+        assert [row["delta_mib"] for row in report["changes"]] == [25, -100]
+        assert history.growth(30)["used_delta_gib"] == 30
+        assert history.growth(1)["daily_gib"] is None
+        assert history.sparkline(report["trend"]) == "▁█"
+
+
+def test_failed_snapshot_is_not_a_measurement():
+    from unittest.mock import patch
+    from core import history
+    from core.models import ScanResult
+    with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, LOCALAPPDATA=tmp):
+        for scan in [ScanResult(), _disk_sample(-1, 10), _disk_sample(500, 0)]:
+            try:
+                history.save(scan)
+            except ValueError:
+                pass
+            else:
+                assert False, "invalid scan was saved"
+        with patch("core.history.os.replace", side_effect=PermissionError("denied")):
+            try:
+                history.save(_disk_sample(20, 10))
+            except PermissionError:
+                pass
+            else:
+                assert False
+        assert history.growth()["trend"] == []
+        assert not list((Path(tmp) / "TidyC" / "history").iterdir())
+
+
+def test_snapshot_commands_and_language():
+    from unittest.mock import patch
+    from click.testing import CliRunner
+    from main import cli
+    runner = CliRunner()
+    with runner.isolated_filesystem(), patch.dict(os.environ, LOCALAPPDATA=str(Path.cwd())), \
+            patch("main.scan_system", side_effect=[_disk_sample(80, 100), _disk_sample(85, 10)]):
+        for _ in range(2):
+            result = runner.invoke(cli, ["--lang", "en", "snapshot"])
+            assert result.exit_code == 0 and "Snapshot saved" in result.output, result.output
+        report = json.loads(runner.invoke(cli, ["growth", "--json"]).output)
+        assert report["used_delta_gib"] == -5 and report["daily_gib"] is None
+        assert "已用" in runner.invoke(cli, ["--lang", "zh", "growth"]).output
+        assert "Free +5.00" in runner.invoke(cli, ["--lang", "en", "growth"]).output
+
+
+def test_history_tui_switch_language():
+    import asyncio
+    from unittest.mock import patch
+    from textual.widgets import Button, DataTable, TabbedContent, Static
+    from core import history, language
+    from core.doctor import analyze_doctor
+    from tui.app import DiskCleanerTUI
+
+    async def exercise():
+        actions = [CleanupAction("用户临时文件", "sample", 3, risk="low", rule_id="user_temp"),
+                   CleanupAction("日志", "logs", 5, risk="low", rule_id="app_logs")]
+        app = DiskCleanerTUI(config={"language": "zh"})
+        with patch("tui.app.scan_system", side_effect=[_disk_sample(100, 10), _disk_sample(99, 20)]), \
+                patch.object(RuleAnalyzer, "analyze", return_value=actions):
+            async with app.run_test(size=(120, 40)) as pilot:
+                await app.workers.wait_for_complete()
+                await pilot.pause()
+                assert len(history.growth()["trend"]) == 1
+                app.state.select(1)
+                app.query_one("#actions", DataTable).move_cursor(row=1)
+                app._apply_doctor_report(analyze_doctor({"memory": {"total_gb": 8}}))
+                tabs = app.query_one(TabbedContent)
+                tabs.active = "history-tab"
+                await pilot.pause()
+                await pilot.press("l")
+                await pilot.pause()
+                assert app.lang == language.preferred() == "en"
+                assert tabs.active == "history-tab" and app.state.selected == {1}
+                assert app.query_one("#actions", DataTable).cursor_row == 1
+                assert "Score" in str(app.query_one("#doctor-summary", Static).render())
+                assert "One snapshot" in str(app.query_one("#history-status", Static).render())
+                app.query_one("#history-save", Button).press()
+                await pilot.pause()
+                await app.workers.wait_for_complete()
+                await pilot.pause()
+                assert app.query_one("#history-growth", DataTable).row_count == 1
+                assert "Used +1.00" in str(app.query_one("#history-status", Static).render())
+                await pilot.click("#language")
+                await pilot.pause()
+                assert language.preferred() == "zh"
+                assert "已用" in str(app.query_one("#history-status", Static).render())
+                assert len(history.growth()["trend"]) == 2
+
+    with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, LOCALAPPDATA=tmp):
+        asyncio.run(exercise())
+
+
+def test_history_auto_save_scope_and_config():
+    from unittest.mock import patch
+    from click.testing import CliRunner
+    from core import history
+    from core.scanner import _parse_entries
+    from main import cli
+    assert _parse_entries({"name": "one", "path": "C:/one", "size_mb": 20})[0].size_mb == 20
+    runner = CliRunner()
+    with runner.isolated_filesystem(), patch.dict(os.environ, LOCALAPPDATA=str(Path.cwd())), \
+            patch("main.scan_system", return_value=_disk_sample(80, 100)), \
+            patch("main.print_scan_report"):
+        assert runner.invoke(cli, ["scan"]).exit_code == 0
+        assert runner.invoke(cli, ["scan", "--target", "user_temp"]).exit_code == 0
+        with patch("main._load_config", return_value={"history": {"auto_save": False}}):
+            assert runner.invoke(cli, ["scan"]).exit_code == 0
+            assert len(history.growth()["trend"]) == 1
+            assert runner.invoke(cli, ["snapshot"]).exit_code == 0
+            assert len(history.growth()["trend"]) == 2
 
 
 if __name__ == "__main__":

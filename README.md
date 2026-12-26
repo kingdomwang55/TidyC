@@ -56,7 +56,7 @@ TidyC 的初衷很朴素：很多 Windows 电脑配置并不低，但一进入�
 - **工作站体检**：识别 AI coding 场景下的内存、C 盘、NVMe、Docker/WSL、浏览器和 IDE 负载瓶颈
 - **升级前核验**：不会臆测 M.2 插槽、内存上限、显卡空间或电源功率；会提示查主板/整机手册
 - **LLM 兜底**：完全陌生的超大目录可调 LLM 智能判断（可选，不配 key 则纯规则模式）
-- **全流程可视化**：TUI 展示 Cleanup 和 Doctor，CLI 使用 rich 美化扫描报告、清理建议、前后对比
+- **全流程可视化**：TUI 展示 清理、大文件、空间趋势和体检，CLI 使用 rich 美化扫描报告、清理建议、前后对比
 
 ## 📦 安装
 
@@ -112,7 +112,7 @@ set LLM_MODEL=deepseek-chat
 ## 🚀 使用
 
 ```bash
-# 直接启动 TUI：包含 Cleanup 和 Doctor 两个页面
+# 直接启动 TUI：包含 清理、大文件、空间趋势和体检四个页面
 tidyc
 
 # 0. AI coding 工作站体检：评估性能瓶颈和升级优先级
@@ -126,6 +126,14 @@ tidyc doctor --with-llm
 
 # 1. 扫描系统，查看占用报告
 tidyc scan
+
+# 查看支持的目标，按规则 ID 扫描常见默认目录
+tidyc targets
+tidyc scan --target user_temp --target maven_repository
+
+# 只读查看大文件，默认筛选至少 500 MiB，支持 JSON
+tidyc large-files
+tidyc large-files --root D:/ --min-size 1024 --limit 50 --json
 
 # 2. 扫描 + 分析，查看清理建议（dry-run，不执行）
 tidyc analyze
@@ -160,6 +168,22 @@ tidyc validate-rules
 tidyc tui
 ```
 
+## 空间历史和增长分析
+
+~~~powershell
+tidyc --lang zh tui
+tidyc --lang en tui
+tidyc snapshot
+tidyc growth --days 7
+tidyc growth --days 30 --json
+~~~
+
+完整的命令行 scan 和清理页扫描成功后默认自动保存。定向扫描、大文件扫描和体检不生成快照。可在配置中设置 history.auto_save 为 false，只在点击“采集快照”或运行 snapshot 时采集。程序关闭后没有后台任务。
+
+快照保存在用户目录下的 %LOCALAPPDATA%\TidyC\history，包含采集时间、C 盘容量和可用量、AppData 与部分系统缓存目录的完整路径及大小。文件仅在本地保存，不自动过期，可手动移除不需要的历史记录。分享 JSON 前请检查路径中是否有用户名。
+
+趋势按最新快照回溯，比较范围内首尾两次测量，时间跨度达到 24 小时才计算日均变化。自动快照沿用扫描阈值，手动采集取消 AppData 大小门槛。只有两次均出现的目录才参与比较，路径重叠、权限限制等可能影响估算。目录变化不代表实际可释放空间。
+
 ## 🛡️ 安全机制
 
 | 机制 | 说明 |
@@ -174,6 +198,10 @@ tidyc tui
 | **迁移可回滚** | 复制→校验→建链接→删原目录，任一步失败自动回滚 |
 | **迁移前进程检查** | 规则可声明 `processes`，如 VS Code、微信、Docker、WSL 运行中会阻止迁移 |
 | **系统还原点** | `--restore-point` 尝试调用 Windows `Checkpoint-Computer` |
+
+用户临时目录默认只列出至少 24 小时未修改的普通文件。执行前复核清单，跳过新增、身份或时间发生变化的文件以及链接。其他目录仍按各自规则处理。计划和审计可能包含完整文件路径，对外分享前请脱敏。
+
+Codex 和 Claude Code 日志、Maven、Gradle、NuGet 依赖及 Ollama、Hugging Face 模型目录仅报告占用。自定义存储位置可能不在扫描范围内。移入回收站的文件仍可能占用磁盘，请以可用空间净变化为准。
 
 ## 📄 计划文件
 
@@ -231,7 +259,11 @@ tidyc tui --min-size 200
 tidyc tui --restore-point
 ```
 
-TUI 包含两个页面：
+TUI 包含四个页面。按 L 或点击右上角语言按钮即可切换中英文，当前勾选和扫描结果会保留。首次启动参考系统语言，之后记住上次选择。
+
+- **空间趋势 / Disk history** 查看最近一次采集往前 7、30 或 90 天的 C 盘已用量、可用量、变化曲线和目录增减。
+
+- **大文件 / Large files** 按需只读扫描 C 盘，显示最大的 200 个匹配文件，可中途取消。只提供核查建议，不会加入清理计划。
 
 - **Cleanup**：表格展示路径、大小、风险、原因、操作；
 - **Doctor**：展示 AI coding 工作站评分、瓶颈证据、软件优化和硬件升级建议。

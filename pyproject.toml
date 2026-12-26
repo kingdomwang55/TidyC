@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tidyc"
-version = "0.1.2"
+version = "0.2.0"
 description = "Advisor-first Windows cleanup and AI coding workstation optimizer."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -45,31 +45,14 @@ tidyc = "main:cli"
 py-modules = ["main"]
 include-package-data = true
 
-[tool.setuptools.packages.find]
-where = ["."]
-include = ["core*", "llm*", "tui*"]
+packages = ["core", "llm", "tui", "tidyc_resources.rules", "tidyc_resources.scripts.powershell", "tidyc_resources.docs"]
+
+[tool.setuptools.package-dir]
+"tidyc_resources.rules" = "rules"
+"tidyc_resources.scripts.powershell" = "scripts/powershell"
+"tidyc_resources.docs" = "docs"
 
 [tool.setuptools.package-data]
-"*" = ["*.yaml", "*.md", "*.ps1"]
-
-[tool.setuptools.data-files]
-"rules" = [
-  "rules/app_signatures.yaml",
-  "rules/heuristic_patterns.yaml",
-  "rules/migration_candidates.yaml",
-  "rules/safe_cleanup.yaml",
-  "rules/contrib/README.md",
-]
-"docs" = [
-  "docs/rule-schema.md",
-  "docs/release.md",
-  "docs/recovery.md",
-  "docs/tui-design.md",
-  "docs/tui-user-guide.md",
-  "docs/workstation-doctor.md",
-]
-"scripts/powershell" = [
-  "scripts/powershell/scan_app.ps1",
-  "scripts/powershell/scan_doctor.ps1",
-  "scripts/powershell/scan_system.ps1",
-]
+"tidyc_resources.rules" = ["*.yaml", "contrib/*.yaml", "contrib/README.md"]
+"tidyc_resources.scripts.powershell" = ["*.ps1"]
+"tidyc_resources.docs" = ["rule-schema.md", "release.md", "recovery.md", "tui-design.md", "tui-user-guide.md", "workstation-doctor.md"]

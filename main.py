@@ -15,8 +15,10 @@
 """
 from __future__ import annotations
 
+import json
 import os
 import sys
+from dataclasses import asdict
 from datetime import datetime
 from importlib import metadata
 from pathlib import Path
@@ -28,7 +30,8 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from core.scanner import scan_system
-from core.analyzer import RuleAnalyzer
+from core.analyzer import RuleAnalyzer, load_rules
+from core.files import scan_large
 from core.cleaner import Cleaner
 from core.migrator import Migrator
 from core.reporter import (
@@ -36,10 +39,10 @@ from core.reporter import (
     print_before_after, get_c_drive_free_mb, print_doctor_report,
 )
 from core.safety import setup_logging
-from core import safety
+from core import safety, history, language
 from core.plan import build_plan, plan_to_json, write_plan
 from core.rule_validator import validate_rule_files
-from core.audit import AuditLog
+from core.audit import AuditLog, finish_cleanup, record_outcome
 from core.artifacts import artifact_path, timestamp
 from core.paths import app_path, output_root, resource_path
 from core.policy import is_auto_safe_action
@@ -48,7 +51,7 @@ from llm.client import LLMClient
 
 PACKAGE_NAME = "tidyc"
 APP_NAME = "tidyc"
-FALLBACK_VERSION = "0.1.2"
+FALLBACK_VERSION = "0.2.0"
 
 
 def _configure_stdio() -> None:
@@ -124,6 +127,38 @@ def _select_actions(actions, yes: bool):
     return confirm_actions(actions)
 
 
+def _execute_cleanup(operation, result, selected, plan_file, audit_file, is_dry, restore_point):
+    try:
+        plan_file = plan_file or _artifact_path("plans", f"{operation}-plan", "json")
+        write_plan(build_plan(result, selected), plan_file)
+        audit_file = audit_file or _artifact_path("audits", f"{operation}-audit", "jsonl")
+        audit = AuditLog(audit_file, operation)
+        audit.event("plan_written", plan_file=plan_file, selected_count=len(selected), dry_run=is_dry)
+    except OSError as exc:
+        raise click.ClickException(f"无法保存计划或审计，未执行清理。{exc}") from exc
+    click.secho(f"执行前计划已保存: {plan_file}", fg="green")
+    if not is_dry:
+        _prepare_restore_point(restore_point, operation)
+        before = get_c_drive_free_mb()
+    stats = Cleaner(dry_run=is_dry, audit=audit).execute(selected)
+    if not is_dry:
+        after = get_c_drive_free_mb()
+        if before is not None and after is not None:
+            stats["free_delta_mb"] = after - before
+    finish_cleanup(audit, stats, plan_file)
+    click.secho(f"成功 {stats['success']} / 失败 {stats['failed']} / 跳过 {stats['skipped']}", fg="cyan")
+    if not is_dry:
+        print_before_after(before, after)
+    if stats.get("changed_files"):
+        click.echo(f"已保留 {stats['changed_files']} 个变化或无法核实的文件。")
+    if stats.get("audit_error"):
+        raise click.ClickException(
+            f"审计中断，成功 {stats['success']}，失败 {stats['failed']}，"
+            f"未开始 {stats.get('not_started', 0)}。请核对结果，勿重复执行。{stats['audit_error']}"
+        )
+    click.secho(f"审计日志已保存: {audit_file}", fg="green")
+
+
 def _timestamp() -> str:
     return timestamp()
 
@@ -190,23 +225,129 @@ def _launch_tui(config: dict, min_size: int = 50, restore_point: bool = False) -
 @click.option("--verbose", is_flag=True, help="显示详细日志")
 @click.version_option(__version__, "--version", "-V", prog_name=APP_NAME)
 @click.pass_context
-def cli(ctx, verbose):
+@click.option("--lang", type=click.Choice(["zh", "en"]), help="TUI 与历史报告语言 / Display language")
+def cli(ctx, verbose, lang):
     """TidyC: AI 驱动的 C 盘智能清理与迁移工具。"""
+    ctx.obj = lang or language.preferred()
+    if ctx.invoked_subcommand in {"large-files", "targets", "growth", "snapshot"}:
+        return
     config = _load_config()
     log_file = ((config.get("safety") or {}).get("log_file", "cleanup.log")) if config else "cleanup.log"
     setup_logging(_resolve_log_file(log_file))
     if ctx.invoked_subcommand is None:
-        _launch_tui(config)
+        _launch_tui(dict(config, language=ctx.obj))
 
 
 @cli.command()
 @click.option("--min-size", default=50, help="AppData 目录最小显示阈值(MB)")
 @click.option("--deep", is_flag=True, help="深扫 C:\\ 顶层目录(较慢)")
-def scan(min_size, deep):
+@click.option("--target", multiple=True, help="仅扫描指定规则 ID，可重复。用 targets 查看列表")
+def scan(min_size, deep, target):
     """扫描系统并输出占用报告。"""
+    if target:
+        rules = _targets()
+        unknown = set(target) - rules.keys()
+        if unknown:
+            raise click.BadParameter("未知扫描目标：" + ", ".join(sorted(unknown)))
+        analyzer = RuleAnalyzer()
+        actions = []
+        for key in dict.fromkeys(target):
+            actions.extend(analyzer._match_app_rule(rules[key]))
+        if not actions:
+            click.echo("所选目标未发现符合条件的项目。")
+        else:
+            print_actions_report(analyzer._dedupe_nested(actions))
+        return
     click.secho("正在扫描系统...", fg="cyan")
     result = scan_system(min_size_mb=min_size, deep=deep)
+    if result.scan_error:
+        raise click.ClickException(result.scan_error)
     print_scan_report(result)
+    if (_load_config().get("history") or {}).get("auto_save", True):
+        try:
+            history.save(result)
+        except (OSError, ValueError) as exc:
+            click.echo(f"快照保存失败 / Snapshot failed: {exc}", err=True)
+
+
+@cli.command()
+@click.pass_obj
+def snapshot(lang):
+    """采集 C 盘快照 / Capture a local C: snapshot."""
+    try:
+        path = history.save(scan_system(min_size_mb=0))
+    except (OSError, ValueError) as exc:
+        raise click.ClickException(("未保存快照：" if lang == "zh" else "Snapshot not saved: ") + str(exc)) from exc
+    click.echo(("已保存快照：" if lang == "zh" else "Snapshot saved: ") + str(path))
+
+
+@cli.command()
+@click.option("--days", type=click.IntRange(1, 3650), default=7, show_default=True)
+@click.option("--json", "json_output", is_flag=True)
+@click.pass_obj
+def growth(lang, days, json_output):
+    """查看历史与变化 / Compare local disk snapshots."""
+    try:
+        report = history.growth(days)
+    except OSError as exc:
+        raise click.ClickException(str(exc)) from exc
+    if json_output:
+        click.echo(json.dumps(report, ensure_ascii=False))
+        return
+    zh = lang == "zh"
+    click.echo(history.summary(report, lang))
+    if len(report["trend"]) > 1:
+        click.echo(("已用空间（按采集顺序） " if zh else "Used space by scan ") + history.sparkline(report["trend"]))
+    click.echo("时间                     已用 GiB    可用 GiB" if zh else
+               "Time                    Used GiB    Free GiB")
+    for p in report["trend"]:
+        click.echo(f"{p['timestamp'][:19]}  {p['used_gib']:10.2f}  {p['free_gib']:10.2f}")
+    if len(report["trend"]) > 1:
+        click.echo("目录变化（MiB，估算）" if zh else "Directory changes (estimated MiB)")
+        if not report["changes"]:
+            click.echo("可比目录未发现变化" if zh else "No changes in comparable directories")
+        for row in report["changes"]:
+            click.echo(f"{row['delta_mib']:+10.1f}  {row['before_mib']:.1f} → {row['after_mib']:.1f}  {row['path']}")
+        click.echo(("仅单次出现，未比较：" if zh else "Unmatched directories excluded: ") + str(report["unmatched"]))
+    if report["invalid"]:
+        click.echo(("跳过无效快照：" if zh else "Invalid snapshots skipped: ") + str(report["invalid"]))
+
+
+def _targets():
+    return {r["id"]: r for filename in ("safe_cleanup.yaml", "app_signatures.yaml")
+            for r in load_rules(filename)}
+
+
+@cli.command()
+def targets():
+    """列出支持定向扫描的内置规则。"""
+    for key, rule in _targets().items():
+        click.echo(f"{key:28} {rule['name']}")
+
+
+@cli.command("large-files")
+@click.option("--root", type=click.Path(path_type=Path, exists=True, file_okay=False),
+              default="C:/", show_default=True)
+@click.option("--min-size", type=click.IntRange(min=1), default=500, show_default=True, help="MiB")
+@click.option("--limit", type=click.IntRange(1, 1000), default=200, show_default=True)
+@click.option("--json", "json_output", is_flag=True)
+def large_files(root, min_size, limit, json_output):
+    """只读查找大文件，不加入清理计划。"""
+    try:
+        report = scan_large(root, min_size, limit)
+    except OSError as exc:
+        raise click.ClickException(f"无法扫描目录：{exc}") from exc
+    if json_output:
+        click.echo(json.dumps(asdict(report), ensure_ascii=False))
+        return
+    c = report.coverage
+    click.echo(f"只读扫描 · 检查 {c.inspected} 个文件，找到 {report.matches} 个，"
+               f"显示 {len(report.files)} 个。跳过链接 {c.links} 个。")
+    if c.denied or c.errors:
+        click.echo(f"结果不完整，权限不足 {c.denied} 项，读取失败 {c.errors} 项。")
+    for item in report.files:
+        click.echo(f"{item['size_bytes'] / 1024**2:,.1f} MiB  {item['kind']}  {item['path']}")
+        click.echo(f"    {item['advice']}")
 
 
 @cli.command()
@@ -253,6 +394,8 @@ def analyze(min_size, deep, json_output, plan_file):
     if not json_output:
         click.secho("正在扫描系统...", fg="cyan")
     result = scan_system(min_size_mb=min_size, deep=deep)
+    if result.scan_error:
+        raise click.ClickException(result.scan_error)
     if not json_output:
         print_scan_report(result)
 
@@ -285,6 +428,8 @@ def clean(min_size, yes, dry_run, execute, plan_file, audit_file, restore_point)
     """执行清理。默认 dry-run，加 --execute 才真正删除。"""
     config = _load_config()
     result = scan_system(min_size_mb=min_size)
+    if result.scan_error:
+        raise click.ClickException(result.scan_error + "，未执行清理")
     analyzer = _make_analyzer(config)
     actions = analyzer.analyze(result)
 
@@ -302,29 +447,8 @@ def clean(min_size, yes, dry_run, execute, plan_file, audit_file, restore_point)
     is_dry = dry_run and not execute
     if is_dry:
         click.secho("\n⚠ Dry-run 模式（不会真正删除）。加 --execute 真正执行。", fg="yellow")
-    else:
-        _prepare_restore_point(restore_point, "clean")
 
-    selected_plan = build_plan(result, selected)
-    plan_file = plan_file or _artifact_path("plans", "clean-plan", "json")
-    write_plan(selected_plan, plan_file)
-    click.secho(f"执行前计划已保存: {plan_file}", fg="green")
-
-    before = get_c_drive_free_mb()
-    audit_file = audit_file or _artifact_path("audits", "clean-audit", "jsonl")
-    audit = AuditLog(audit_file, "clean")
-    audit.event("plan_written", plan_file=plan_file, selected_count=len(selected), dry_run=is_dry)
-    cleaner = Cleaner(dry_run=is_dry, audit=audit)
-    stats = cleaner.execute(selected)
-    audit.event("execution_summary", stats=stats, plan_file=plan_file)
-
-    click.secho(f"\n成功 {stats['success']} / 失败 {stats['failed']} / "
-                f"跳过 {stats['skipped']}", fg="cyan")
-    click.secho(f"审计日志已保存: {audit_file}", fg="green")
-
-    if not is_dry:
-        after = get_c_drive_free_mb()
-        print_before_after(before, after)
+    _execute_cleanup("clean", result, selected, plan_file, audit_file, is_dry, restore_point)
 
 
 @cli.command()
@@ -346,8 +470,6 @@ def migrate(source, target, target_drive, dry_run, execute, plan_file, audit_fil
 
     if source:
         is_dry = dry_run and not execute
-        if not is_dry:
-            _prepare_restore_point(restore_point, "migrate")
         candidate = _match_migration_candidate(source, target_drive)
         processes = (candidate or {}).get("rule", {}).get("processes")
         plan = {
@@ -365,10 +487,16 @@ def migrate(source, target, target_drive, dry_run, execute, plan_file, audit_fil
         write_plan(plan, plan_file)
         audit.event("plan_written", plan_file=plan_file, source=source, target=target, dry_run=is_dry)
         click.secho(f"迁移前计划已保存: {plan_file}", fg="green")
+        if not is_dry:
+            _prepare_restore_point(restore_point, "migrate")
         ok = migrator.migrate(source, target, require_app_closed=processes)
-        audit.event("execution_summary", success=ok, plan_file=plan_file)
+        error = migrator.audit_error or record_outcome(
+            audit, "execution_summary", success=ok, plan_file=plan_file
+        )
         click.secho("迁移完成" if ok else "迁移失败",
                     fg="green" if ok else "red")
+        if error:
+            raise click.ClickException(f"迁移审计中断，请核对结果，勿重复执行。{error}")
         click.secho(f"审计日志已保存: {audit_file}", fg="green")
         return
 
@@ -421,6 +549,9 @@ def validate_rules():
 def self_check():
     """检查打包运行时的关键资源和可选界面依赖。"""
     checks = [
+        resource_path("rules", "heuristic_patterns.yaml"),
+        resource_path("rules", "migration_candidates.yaml"),
+        resource_path("scripts", "powershell", "scan_app.ps1"),
         resource_path("rules", "safe_cleanup.yaml"),
         resource_path("rules", "app_signatures.yaml"),
         resource_path("scripts", "powershell", "scan_system.ps1"),
@@ -447,7 +578,7 @@ def self_check():
 @click.option("--restore-point", is_flag=True, help="真正执行前尝试创建系统还原点")
 def tui(min_size, restore_point):
     """启动 Textual TUI 安全驾驶舱。"""
-    _launch_tui(config=_load_config(), min_size=min_size, restore_point=restore_point)
+    _launch_tui(config=dict(_load_config(), language=click.get_current_context().obj), min_size=min_size, restore_point=restore_point)
 
 
 @cli.command()
@@ -461,6 +592,8 @@ def run(min_size, yes, execute, plan_file, audit_file, restore_point):
     """全流程：扫描 → 分析 → 确认 → 清理 → 对比。"""
     config = _load_config()
     result = scan_system(min_size_mb=min_size)
+    if result.scan_error:
+        raise click.ClickException(result.scan_error + "，未执行清理")
     print_scan_report(result)
 
     analyzer = _make_analyzer(config)
@@ -479,24 +612,8 @@ def run(min_size, yes, execute, plan_file, audit_file, restore_point):
     is_dry = not execute
     if is_dry:
         click.secho("\n⚠ Dry-run 模式。加 --execute 真正执行。", fg="yellow")
-    else:
-        _prepare_restore_point(restore_point, "run")
 
-    selected_plan = build_plan(result, selected)
-    plan_file = plan_file or _artifact_path("plans", "run-plan", "json")
-    write_plan(selected_plan, plan_file)
-    click.secho(f"执行前计划已保存: {plan_file}", fg="green")
-
-    before = get_c_drive_free_mb()
-    audit_file = audit_file or _artifact_path("audits", "run-audit", "jsonl")
-    audit = AuditLog(audit_file, "run")
-    audit.event("plan_written", plan_file=plan_file, selected_count=len(selected), dry_run=is_dry)
-    stats = Cleaner(dry_run=is_dry, audit=audit).execute(selected)
-    audit.event("execution_summary", stats=stats, plan_file=plan_file)
-    click.secho(f"审计日志已保存: {audit_file}", fg="green")
-
-    if not is_dry:
-        print_before_after(before, get_c_drive_free_mb())
+    _execute_cleanup("run", result, selected, plan_file, audit_file, is_dry, restore_point)
 
 
 if __name__ == "__main__":

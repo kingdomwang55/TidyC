@@ -54,7 +54,7 @@ Scan and discover large directories (ground truth)
 - **Workstation checkup**: identify memory, C drive, NVMe, Docker/WSL, browser, and IDE load bottlenecks for AI coding
 - **Pre-upgrade verification**: never guesses M.2 slots, RAM limits, GPU clearance, or PSU wattage; points you to motherboard/system manuals
 - **LLM fallback**: optional AI review for completely unknown large directories (pure rule mode without a key)
-- **End-to-end visibility**: TUI for Cleanup and Doctor; rich CLI reports for scans, recommendations, and before/after comparisons
+- **End-to-end visibility**: TUI for Cleanup, Large files, Disk history and Doctor; rich CLI reports for scans, recommendations, and before/after comparisons
 
 ## Installation
 
@@ -111,7 +111,7 @@ TidyC is compatible with the OpenAI API format and supports DeepSeek, Qwen (Tong
 ## Usage
 
 ```bash
-# Start the TUI directly: Cleanup and Doctor pages
+# Start the TUI directly: Cleanup, Large files, Disk history and Doctor pages
 tidyc
 
 # 0. AI coding workstation checkup: bottlenecks and upgrade priorities
@@ -125,6 +125,9 @@ tidyc doctor --with-llm
 
 # 1. Scan the system and show an occupancy report
 tidyc scan
+tidyc targets
+tidyc scan --target user_temp --target maven_repository
+tidyc large-files --root D:/ --min-size 1024 --limit 50 --json
 
 # 2. Scan + analyze and show cleanup recommendations (dry-run, no execution)
 tidyc analyze
@@ -230,7 +233,20 @@ tidyc tui --min-size 200
 tidyc tui --restore-point
 ```
 
-The TUI has two pages:
+The TUI has four pages. Press L or click the language button to switch between Chinese and English without losing selections. TidyC remembers the choice locally.
+
+- **Disk history** compares C: snapshots over 7, 30 or 90 days. Use Capture to scan again. Full CLI scans and Cleanup scans save automatically unless history.auto_save is false. No background service runs.
+
+~~~powershell
+tidyc --lang en tui
+tidyc snapshot
+tidyc growth --days 7
+tidyc growth --days 30 --json
+~~~
+
+Snapshots under %LOCALAPPDATA%\TidyC\history contain timestamps, disk capacity, free space and directory paths and sizes. They stay local until removed. Review paths before sharing reports. The window ends at the latest sample. Only directories seen at both endpoints are compared. Daily averages require at least 24 hours of observations.
+
+- **Large files** scans C: on demand. It displays up to 200 files of at least 500 MiB and never adds them to cleanup. You can cancel the scan.
 
 - **Cleanup**: a table of paths, sizes, risks, reasons, and actions
 - **Doctor**: AI coding workstation score, bottleneck evidence, software optimization and hardware upgrade advice
