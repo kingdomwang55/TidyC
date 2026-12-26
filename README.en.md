@@ -58,7 +58,7 @@ Scan and discover large directories (ground truth)
 
 ## Installation
 
-For regular users, download the Windows release zip, extract it, and run:
+Download `tidyc-<version>-windows-x64.zip` from [GitHub Releases](https://github.com/kingdomwang55/TidyC/releases/latest). Extract the entire archive and double-click `tidyc.exe` or start it from a terminal.
 
 ```powershell
 .\tidyc.exe          # opens the TUI directly; double-clicking tidyc.exe does the same
@@ -68,6 +68,8 @@ For regular users, download the Windows release zip, extract it, and run:
 ```
 
 No Python installation is required. Maintainers can build the zip by following [release packaging](docs/release.md).
+
+To compare scan performance, extract the separate `TidyC-Scan-Compare-Windows-x64.zip` and double-click `Start.cmd`. It runs four read-only scans. Reports appear under `Results`. To share feedback, attach only `summary.json`.
 
 Source / development installation:
 

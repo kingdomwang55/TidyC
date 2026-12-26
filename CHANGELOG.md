@@ -4,6 +4,29 @@ All notable changes to this project will be documented here.
 
 This project follows a pragmatic pre-1.0 changelog. Dates use ISO format.
 
+## 0.3.0 - 2026-12-27
+
+### Windows x64
+
+- **日常清理**　下载 `tidyc-0.3.0-windows-x64.zip`，完整解压后双击 `tidyc.exe`。建议先预演，再确认执行。
+- **性能对比**　下载 `TidyC-Scan-Compare-Windows-x64.zip`，完整解压后双击 `Start.cmd`。工具自带两个版本和 Python，无需安装。默认按 A → B → B → A 扫描四次，只读，不执行清理。
+- A 为 v0.2.1，B 为 v0.3.0。测试结束后在 `Results` 下查看 `report.html`。反馈时只需附上 `summary.json`。如果目录、动作或候选文件不同，报告会标明差异并保留耗时。
+
+### Added
+
+- Compare the v0.2.1 and v0.3.0 scanners offline. Extract the comparison ZIP and run `Start.cmd` to generate local HTML and JSON reports. The tool never runs cleanup.
+- Adapt controls to narrow terminals and respect the Windows animation preference. Set `reduce_motion: true` to disable motion explicitly.
+
+### Performance
+
+- Reuse successful Local Temp measurements within a scan and avoid redundant rule checks. Recheck potentially inactive IDE versions before recommending removal.
+- Check ancestor paths during deduplication and update visible selection marks without rebuilding the cleanup table.
+
+### Fixed
+
+- Preserve the cursor when toggling selections and prevent stale history reads from overwriting newer results.
+- Show clear completion, cancellation and error states for background tasks.
+
 ## 0.2.1 - 2026-12-26
 
 ### Fixed

@@ -60,7 +60,7 @@ TidyC 的初衷很朴素：很多 Windows 电脑配置并不低，但一进入�
 
 ## 📦 安装
 
-普通用户推荐下载 Windows release zip，解压后直接运行：
+从 [GitHub Releases](https://github.com/kingdomwang55/TidyC/releases/latest) 下载 `tidyc-<版本>-windows-x64.zip`，完整解压后双击 `tidyc.exe`。也可以从命令行启动。
 
 ```powershell
 .\tidyc.exe          # 直接进入 TUI；双击 tidyc.exe 也是这个体验
@@ -70,6 +70,8 @@ TidyC 的初衷很朴素：很多 Windows 电脑配置并不低，但一进入�
 ```
 
 无需预先安装 Python。维护者可按 [release packaging](docs/release.md) 构建 zip。
+
+如需对比扫描性能，单独下载同一发布页的 `TidyC-Scan-Compare-Windows-x64.zip`，完整解压后双击 `Start.cmd`。工具只读扫描四次，不执行清理。报告保存在 `Results` 下，反馈时只需提供 `summary.json`。
 
 源码/开发安装：
 
