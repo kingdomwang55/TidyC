@@ -26,8 +26,7 @@ class TuiState:
 
     def selected_actions(self) -> list[CleanupAction]:
         return [
-            action for i, action in enumerate(self.actions)
-            if i in self.selected and is_executable_action(action)
+            self.actions[i] for i in sorted(self.selected) if self.is_selectable(i)
         ]
 
     def is_selectable(self, index: int) -> bool:

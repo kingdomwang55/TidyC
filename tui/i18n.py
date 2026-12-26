@@ -20,6 +20,17 @@ BUTTONS = {
     "history-week": ("7 天", "7 days"), "history-month": ("30 天", "30 days"),
     "history-quarter": ("90 天", "90 days"),
 }
+COMPACT = {
+    "btn_rescan": ("扫描", "Scan"), "btn_select": ("选中", "Select"),
+    "btn_safe": ("安全项", "Safe"), "btn_deselect": ("取消", "Unpick"),
+    "btn_clear": ("清空", "Clear"), "btn_dry": ("预演", "DryRun"),
+    "btn_exec": ("执行", "Run"), "history-week": ("7天", "7d"),
+    "history-month": ("30天", "30d"), "history-quarter": ("90天", "90d"),
+    "history-save": ("采集", "Save"), "history-reload": ("刷新", "Load"),
+    "btn_doctor": ("体检", "Check"), "btn_doctor_save": ("保存", "Save"),
+    "btn_open_cleanup": ("清理", "Cleanup"), "large-start": ("扫描", "Scan"),
+    "large-cancel": ("取消", "Cancel"),
+}
 TABS = {"cleanup-tab": ("清理", "Cleanup"), "large-tab": ("大文件", "Large files"),
         "history-tab": ("空间趋势", "Disk history"), "doctor-tab": ("工作站体检", "Doctor")}
 COLUMNS = {

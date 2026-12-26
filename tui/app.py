@@ -11,6 +11,7 @@ from typing import Optional
 
 from textual.app import App, ComposeResult
 from textual.binding import Binding
+from tui.motion import ActionTable, Activity, Control, FAST, SETTLE, EASE, paint, reduced_motion, settle
 from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
 from textual.widgets import Button, DataTable, Header, Static, TabbedContent, TabPane
@@ -27,7 +28,7 @@ from core.safety import create_restore_point
 from llm.client import LLMClient
 from tui.state import TuiState
 from core import history, language
-from tui.i18n import BUTTONS, COLUMNS, FILE_LABELS, LABELS, TABS, action_text, doctor_text
+from tui.i18n import BUTTONS, COMPACT, COLUMNS, FILE_LABELS, LABELS, TABS, action_text, doctor_text
 
 
 class ConfirmExecuteScreen(ModalScreen[bool]):
@@ -40,12 +41,16 @@ class ConfirmExecuteScreen(ModalScreen[bool]):
 
     #dialog {
         width: 72;
+        max-width: 100%;
+        max-height: 100%;
+        overflow-y: auto;
         height: auto;
         padding: 1 2;
         border: thick $error;
         background: $surface;
     }
 
+    #dialog-buttons Button { width: auto; min-width: 8; }
     #dialog-buttons {
         height: 3;
         align: center middle;
@@ -68,11 +73,34 @@ class ConfirmExecuteScreen(ModalScreen[bool]):
                 "A plan and audit log will be written first. File removals use the Recycle Bin. Tool commands may be irreversible."),
             )
             with Horizontal(id="dialog-buttons"):
-                yield Button(self.app.t("取消", "Cancel"), id="cancel", variant="default")
-                yield Button(self.app.t("确认执行", "Execute"), id="execute", variant="error")
+                yield Control(self.app.t("取消", "Cancel"), id="cancel", variant="default")
+                yield Control(self.app.t("确认执行", "Execute"), id="execute", variant="error")
+
+    BINDINGS = [Binding("escape", "cancel", "Cancel")]
+
+    def on_mount(self):
+        self.closing = False
+        self.query_one("#cancel", Button).focus()
+        settle(self.query_one("#dialog"), SETTLE)
+
+    def action_cancel(self):
+        if self.closing:
+            return
+        self.closing = True
+        if self.app.animation_level == "full":
+            self.query_one("#dialog").styles.animate(
+                "opacity", 0.7, duration=FAST, easing=EASE,
+                on_complete=lambda: self.dismiss(False),
+            )
+        else:
+            self.dismiss(False)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
-        self.dismiss(event.button.id == "execute")
+        if event.button.id == "cancel":
+            self.action_cancel()
+        elif not self.closing:
+            self.closing = True
+            self.dismiss(True)
 
 
 class DiskCleanerTUI(App):
@@ -88,17 +116,58 @@ class DiskCleanerTUI(App):
     }
 
     #toolbar, #history-buttons { height: 3; }
+    #activity { width: 3; height: 3; content-align: center middle; background: $panel; color: $accent; }
+    #activity.failed { color: $error; }
+    #activity.done { color: $success; }
+    Screen.motion Button { transition: background 90ms out_cubic, color 90ms out_cubic; }
+    Screen.motion Tab { transition: color 90ms out_cubic; }
+    #large-status, #doctor-summary { height: 2; overflow-y: auto; }
+    #history-status { overflow-y: auto; }
+    Screen.narrow #main, Screen.narrow #doctor-main { layout: vertical; }
+    Screen.narrow #actions, Screen.narrow #doctor-findings { width: 100%; height: 3fr; }
+    Screen.narrow #details, Screen.narrow #doctor-details { width: 100%; height: 2fr; padding: 0 1; }
+    Screen.narrow Tab { padding: 0 1; }
+    Screen.narrow #buttons, Screen.narrow #history-buttons, Screen.narrow #doctor-buttons,
+    Screen.narrow #large-buttons { layout: grid; grid-size: 4 2; height: 4; grid-rows: 1 1; grid-gutter: 1 0; }
+    Screen.narrow #doctor-buttons { grid-size: 3 1; height: 2; }
+    Screen.narrow #large-buttons { grid-size: 2 1; height: 2; }
+    Screen.narrow #history-buttons { grid-size: 5 1; height: 2; }
+    Screen.narrow #buttons Button, Screen.narrow #history-buttons Button,
+    Screen.narrow #large-buttons Button, Screen.narrow #doctor-buttons Button {
+        width: 1fr; min-width: 0; height: 1; border: none; padding: 0;
+    }
+    Screen.narrow #summary { height: 2; border: none; padding: 0 1; overflow-y: auto; }
+    Screen.narrow #history-status { height: 3; }
+    Screen.narrow #history-caption, Screen.narrow #history-note { height: 1; overflow-y: auto; }
+    Screen.narrow #toolbar, Screen.narrow #activity, Screen.narrow #titlebar { height: 1; }
+    Screen.narrow #language { height: 1; border: none; }
+    Screen.narrow #shortcuts { height: 1; }
+    #history-data, #history-growth { min-height: 3; }
+    #history-tab, #cleanup-tab, #doctor-tab, #large-tab { overflow-y: auto; }
+    #main, #doctor-main { min-height: 6; }
+    Screen.short #toolbar, Screen.short #activity, Screen.short #titlebar { height: 1; }
+    Screen.short #language { height: 1; border: none; }
+    Screen.short #history-caption, Screen.short #history-note { height: 1; overflow-y: auto; }
+    Screen.short #history-status { height: 2; }
+    Screen.short #buttons, Screen.short #history-buttons, Screen.short #doctor-buttons,
+    Screen.short #large-buttons { height: 2; }
+    Screen.short Button { height: 1; border: none; }
+    Screen.narrow.short #buttons { height: 2; grid-gutter: 0; }
+    Screen.narrow.short #history-buttons, Screen.narrow.short #doctor-buttons,
+    Screen.narrow.short #large-buttons { height: 1; }
     #toolbar Button, #history-buttons Button, #buttons Button { width: auto; min-width: 8; }
-    #history-status { height: auto; padding: 0 1; }
+    #history-status { height: 3; padding: 0 1; }
     #history-data { height: 2fr; }
     #history-growth { height: 3fr; }
     #history-caption, #history-note { color: $text-muted; height: auto; }
     #titlebar {
+        text-wrap: nowrap;
+        text-overflow: ellipsis;
         width: 1fr;
         height: 3;
         padding: 0 1;
         content-align: left middle;
-        background: $accent;
+        background: $panel;
         color: $text;
     }
 
@@ -169,6 +238,15 @@ class DiskCleanerTUI(App):
                  restore_point: bool = False):
         super().__init__()
         self.config = config or {}
+        self._motion_level = self.animation_level
+        if reduced_motion(self.config):
+            self.animation_level = "none"
+        self._operations = {}
+        self._doctor_busy = False
+        self._history_seq = 0
+        self._history_report = None
+        self._history_read_error = ""
+        self._compact = False
         self.lang = self.config.get("language") or language.preferred()
         self.days = 7
         self.auto_save = (self.config.get("history") or {}).get("auto_save", True)
@@ -188,33 +266,34 @@ class DiskCleanerTUI(App):
     def compose(self) -> ComposeResult:
         yield Header(show_clock=True, icon="☰")
         with Horizontal(id="toolbar"):
-            yield Static(id="titlebar")
-            yield Button("中文 / English", id="language")
+            yield Activity(id="activity")
+            yield Static(id="titlebar", markup=False)
+            yield Control("中文 / English", id="language")
         with TabbedContent(initial="cleanup-tab"):
             with TabPane("Cleanup", id="cleanup-tab"):
                 yield Static("Press r to scan.", id="summary")
                 with Horizontal(id="main"):
-                    yield DataTable(id="actions")
+                    yield ActionTable(self.state, id="actions")
                     yield Static("No action selected.", id="details")
                 with Horizontal(id="buttons"):
-                    yield Button("Rescan", id="btn_rescan", variant="primary")
-                    yield Button("Select row", id="btn_select")
-                    yield Button("Select safe", id="btn_safe")
-                    yield Button("Deselect row", id="btn_deselect")
-                    yield Button("Deselect all", id="btn_clear")
-                    yield Button("Dry-run selected", id="btn_dry")
-                    yield Button("Execute selected", id="btn_exec", variant="error")
+                    yield Control("Rescan", id="btn_rescan", variant="primary")
+                    yield Control("Select row", id="btn_select")
+                    yield Control("Select safe", id="btn_safe")
+                    yield Control("Deselect row", id="btn_deselect")
+                    yield Control("Deselect all", id="btn_clear")
+                    yield Control("Dry-run selected", id="btn_dry")
+                    yield Control("Execute selected", id="btn_exec", variant="error")
             with TabPane("大文件 / Large files", id="large-tab"):
                 yield Static("只读检查 C 盘 ≥ 500 MiB 的文件，最多展示 200 项，不会加入清理计划。",
                              id="large-status", markup=False)
                 yield DataTable(id="large-results")
                 with Horizontal(id="large-buttons"):
-                    yield Button("扫描大文件", id="large-start", variant="primary")
-                    yield Button("取消扫描", id="large-cancel", disabled=True)
+                    yield Control("扫描大文件", id="large-start", variant="primary")
+                    yield Control("取消扫描", id="large-cancel", disabled=True)
             with TabPane("Disk history", id="history-tab"):
                 with Horizontal(id="history-buttons"):
                     for name in ("week", "month", "quarter", "save", "reload"):
-                        yield Button(id="history-" + name)
+                        yield Control(id="history-" + name)
                 yield Static(id="history-status", markup=False)
                 yield DataTable(id="history-data")
                 yield Static(id="history-caption")
@@ -226,9 +305,9 @@ class DiskCleanerTUI(App):
                     yield DataTable(id="doctor-findings")
                     yield Static(self.t("尚无体检报告。", "No doctor report yet."), id="doctor-details")
                 with Horizontal(id="doctor-buttons"):
-                    yield Button("Run doctor", id="btn_doctor", variant="primary")
-                    yield Button("Save JSON", id="btn_doctor_save")
-                    yield Button("Open Cleanup", id="btn_open_cleanup")
+                    yield Control("Run doctor", id="btn_doctor", variant="primary")
+                    yield Control("Save JSON", id="btn_doctor_save", disabled=True)
+                    yield Control("Open Cleanup", id="btn_open_cleanup")
         yield Static(id="shortcuts")
 
     def t(self, zh, en):
@@ -238,14 +317,62 @@ class DiskCleanerTUI(App):
         return LABELS.get(code, code) if self.lang == "zh" else code.replace("_", " ")
 
     def on_mount(self):
+        self.screen_stack[0].set_class(self.animation_level == "full", "motion")
         self._localize()
+        self._load_history()
         self.action_rescan()
+
+    def on_app_focus(self):
+        if not self.is_running or not self.query("#activity"):
+            return
+        self.animation_level = "none" if reduced_motion(self.config) else self._motion_level
+        self.screen_stack[0].set_class(self.animation_level == "full", "motion")
+        self._toolbar()
+
+    def on_resize(self, event):
+        if not self.query("#activity"):
+            return
+        changed = self._compact != (event.size.width < 78)
+        self._compact = event.size.width < 78
+        self.screen_stack[0].set_class(self._compact, "narrow")
+        self.screen_stack[0].set_class(event.size.height < 23, "short")
+        if changed:
+            self._labels()
+        self._toolbar()
+
+    def _toolbar(self):
+        active = self.query_one(TabbedContent).active
+        state = self._operations.get(active)
+        if not state or not state[0]:
+            state = next((s for s in self._operations.values() if s[0]), state)
+        indicator = self.query_one("#activity", Activity)
+        busy, symbol, zh, en = state or (False, "·", "R 扫描   空格 选择   X 预演   Ctrl+X 执行",
+                                        "R Scan   Space Select   X Preview   Ctrl+X Execute")
+        indicator.set_class(symbol == "!", "failed")
+        indicator.set_class(symbol == "✓", "done")
+        indicator.show_state(busy, symbol)
+        if not state and self._compact:
+            zh, en = "R 扫描 · X 预演", "R Scan · X Preview"
+        paint(self.query_one("#titlebar", Static), self.t(zh, en))
+
+    def _phase(self, pane, symbol, zh, en):
+        self._operations[pane] = (symbol == "…", symbol, zh, en)
+        self._toolbar()
+        settle(self.query_one("#titlebar"), SETTLE)
+
+    def on_tabbed_content_tab_activated(self, event):
+        self._toolbar()
+        target = {"cleanup-tab": "#summary", "large-tab": "#large-status",
+                  "history-tab": "#history-status", "doctor-tab": "#doctor-summary"}
+        settle(self.query_one(target[event.pane.id]), SETTLE)
+
 
     def action_language(self):
         if isinstance(self.screen, ConfirmExecuteScreen):
             return
         self.lang = self.t("en", "zh")
         self._localize()
+        settle(self.query_one("#language"))
         try:
             language.remember(self.lang)
         except OSError as exc:
@@ -253,9 +380,30 @@ class DiskCleanerTUI(App):
 
     def _localize(self):
         self.query_one("#language", Button).label = self.t("English · L", "中文 · L")
-        self.query_one("#titlebar", Static).update(self.t(
-            "R 重新扫描   空格 选择   X 预演   Ctrl+X 执行",
-            "R Rescan   Space Select   X Preview   Ctrl+X Execute"))
+        self._toolbar()
+        self._labels()
+        cursors = {}
+        for name, labels in COLUMNS.items():
+            table = self.query_one("#" + name, DataTable)
+            cursors[name] = table.cursor_row
+            table.clear(columns=True)
+            table.cursor_type = "row"
+            table.add_columns(*self.t(*labels).split())
+        self._refresh_table()
+        self._refresh_summary()
+        self._refresh_doctor()
+        for pane, target in (("doctor-tab", "#doctor-summary"), ("cleanup-tab", "#summary")):
+            phase = self._operations.get(pane)
+            if phase and phase[0]:
+                self.query_one(target, Static).update(self.t(*phase[2:]) + "…")
+        self._render_large()
+        self._render_history()
+        for name, row in cursors.items():
+            self.query_one("#" + name, DataTable).move_cursor(row=row, animate=False)
+        self._refresh_details()
+        self._refresh_doctor_details()
+
+    def _labels(self):
         shortcuts = [
             ("s", "select_current", "选中", "Select"), ("a", "select_safe", "安全项", "Safe"),
             ("d", "deselect_current", "取消", "Deselect"), ("n", "clear_selection", "清空", "Clear"),
@@ -270,26 +418,49 @@ class DiskCleanerTUI(App):
             tabs.get_tab(name).label = self.t(*pair)
         for name, pair in BUTTONS.items():
             self.query_one("#" + name, Button).label = self.t(*pair)
-        cursors = {}
-        for name, labels in COLUMNS.items():
-            table = self.query_one("#" + name, DataTable)
-            cursors[name] = table.cursor_row
-            table.clear(columns=True)
-            table.cursor_type = "row"
-            table.add_columns(*self.t(*labels).split())
-        self._refresh_table()
-        self._refresh_summary()
-        self._refresh_doctor()
-        self._render_large()
-        self._render_history()
-        for name, row in cursors.items():
-            self.query_one("#" + name, DataTable).move_cursor(row=row)
-        self._refresh_details()
-        self._refresh_doctor_details()
+        if self._compact:
+            for name, label in zip(TABS, self.t(("清理", "大文件", "趋势", "体检"),
+                                                ("Clean", "Files", "Trend", "Doctor"))):
+                tabs.get_tab(name).label = label
+            for name, pair in COMPACT.items():
+                self.query_one("#" + name, Button).label = self.t(*pair)
+            self.query_one("#shortcuts", Static).update(self.t("空格 选择 · L 语言 · Q 退出",
+                                                               "Space Select · L Lang · Q Quit"))
 
-    def _render_history(self):
+    def _load_history(self):
+        # Ignore stale reads if the user switches the period again mid-load.
+        self._history_seq += 1
+        token, days = self._history_seq, self.days
+        self._phase("history-tab", "…", "读取空间趋势", "Reading disk history")
+        self._period_buttons()
+
+        def load():
+            try:
+                report, error = history.growth(days), ""
+            except OSError as exc:
+                report, error = None, str(exc)
+            if not self._tidyc_shutting_down:
+                self.call_from_thread(self._history_ready, token, report, error)
+
+        return self.run_worker(load, thread=True, group="history-read", exclusive=True)
+
+    def _history_ready(self, token, report, error):
+        if token != self._history_seq or self._tidyc_shutting_down:
+            return
+        self._history_report, self._history_read_error = report, error
+        self._render_history()
+        if not self._capturing:
+            if error or self._history_error:
+                self._phase("history-tab", "!", "快照或历史读取失败", "Snapshot or history failed")
+            else:
+                self._phase("history-tab", "✓", f"最近 {self.days} 天", f"Last {self.days} days")
+            settle(self.query_one("#history-status"), SETTLE)
+
+    def _period_buttons(self):
         for days, name in ((7, "week"), (30, "month"), (90, "quarter")):
             self.query_one("#history-" + name, Button).variant = "primary" if self.days == days else "default"
+    def _render_history(self):
+        self._period_buttons()
         timeline = self.query_one("#history-data", DataTable)
         changes = self.query_one("#history-growth", DataTable)
         timeline.clear()
@@ -300,13 +471,12 @@ class DiskCleanerTUI(App):
             "Directory estimates · Only paths present at both endpoints. Do not sum overlapping paths."))
         self.query_one("#history-save", Button).disabled = self._capturing
         self.query_one("#history-note", Static).update("")
-        if self._capturing:
-            status.update(self.t("正在采集，请稍候…", "Capturing a snapshot…"))
+        report = self._history_report
+        if self._history_read_error:
+            status.update(self.t("无法读取历史，请检查权限。", "Cannot read history. Check permissions. ") + self._history_read_error)
             return
-        try:
-            report = history.growth(self.days)
-        except OSError as exc:
-            status.update(self.t("无法读取历史，请检查权限。", "Cannot read history. Check permissions. ") + str(exc))
+        if report is None:
+            status.update(self.t("正在读取历史…", "Loading history…"))
             return
         points = report["trend"]
         text = history.summary(report, self.lang)
@@ -339,7 +509,8 @@ class DiskCleanerTUI(App):
         if self._capturing:
             return
         self._capturing = True
-        self._render_history()
+        self.query_one("#history-save", Button).disabled = True
+        self._phase("history-tab", "…", "采集磁盘快照", "Capturing snapshot")
         self.run_worker(self._capture_worker, thread=True)
 
     def _capture_worker(self):
@@ -357,7 +528,7 @@ class DiskCleanerTUI(App):
     def _captured(self, error):
         self._capturing = False
         self._history_error = error
-        self._render_history()
+        self._load_history()
         if not error:
             self.notify(self.t("快照已保存", "Snapshot saved"))
 
@@ -368,7 +539,10 @@ class DiskCleanerTUI(App):
         return super().check_action(action, parameters)
 
     def _start_large(self):
+        if self._large_running:
+            return
         self._large_running = True
+        self._phase("large-tab", "…", "扫描大文件", "Scanning large files")
         self._large_report = None
         self._large_error = ""
         self._large_cancel.clear()
@@ -395,6 +569,12 @@ class DiskCleanerTUI(App):
         if not self._tidyc_shutting_down:
             self.call_from_thread(self._finish_large, report, "")
 
+    def _cancel_large(self):
+        if self._large_running:
+            self._large_cancel.set()
+            self.query_one("#large-cancel", Button).disabled = True
+            self._phase("large-tab", "…", "正在取消扫描", "Cancelling scan")
+
     def _large_status(self, message):
         self.query_one("#large-status", Static).update(message)
 
@@ -404,6 +584,15 @@ class DiskCleanerTUI(App):
         self._large_running = False
         self._large_report, self._large_error = report, error
         self._render_large()
+        if error:
+            self._phase("large-tab", "!", "大文件扫描失败", "Large file scan failed")
+        elif report.coverage.cancelled:
+            self._phase("large-tab", "·", "已取消，保留已扫描结果", "Cancelled · Partial results")
+        elif report.coverage.denied or report.coverage.errors:
+            self._phase("large-tab", "!", "扫描部分完成", "Scan incomplete")
+        else:
+            self._phase("large-tab", "✓", f"找到 {report.matches} 个大文件", f"{report.matches} large files")
+        settle(self.query_one("#large-status"), SETTLE)
 
     def _render_large(self):
         report = self._large_report
@@ -458,6 +647,7 @@ class DiskCleanerTUI(App):
         if self._tidyc_shutting_down or self._busy:
             return
         self._busy = True
+        self._phase("cleanup-tab", "…", "扫描磁盘", "Scanning disk")
         self.query_one("#summary", Static).update(self.t("正在扫描，请稍候…", "Scanning and analyzing... this may take a minute."))
         self.run_worker(self._scan_and_analyze, thread=True)
 
@@ -500,9 +690,13 @@ class DiskCleanerTUI(App):
         for button_id in ("#btn_exec", "#btn_dry"):
             self.query_one(button_id, Button).disabled = bool(scan.scan_error)
         self.state.scan = scan
-        if self.auto_save:
+        if self.auto_save and not scan.scan_error:
             self._history_error = error
-        self._render_history()
+            self._load_history()
+        if scan.scan_error:
+            self._phase("cleanup-tab", "!", "扫描失败，按 R 重试", "Scan failed · R to retry")
+        else:
+            self._phase("cleanup-tab", "✓", f"扫描完成 · {len(actions)} 项", f"Scan complete · {len(actions)} items")
         self.state.actions = actions
         self.state.clear_selection()
         self._refresh_table()
@@ -513,7 +707,7 @@ class DiskCleanerTUI(App):
         table = self.query_one("#actions", DataTable)
         table.clear()
         for index, action in enumerate(self.state.actions):
-            selected = "[green]✓[/]" if index in self.state.selected else "□"
+            selected = "□"
             risk = self._risk_markup(action.risk)
             name, hint = action_text(action, self.lang)
             table.add_row(
@@ -528,37 +722,52 @@ class DiskCleanerTUI(App):
             )
 
     def _refresh_summary(self) -> None:
-        summary = self.state.summary()
+        # Only selection methods add indices, after checking policy. Don't repeat
+        # filesystem checks for every selected row on every keypress. Both
+        # confirmation and execution independently validate the current policy.
+        selected = self.state.selected
+        size = round(sum(self.state.actions[i].size_mb for i in selected), 1)
         c_disk = next((d for d in self.state.scan.disks if d.drive.upper().startswith("C")), None)
         disk_text = self.t("C 盘未知", "C: unknown")
         if c_disk:
             disk_text = self.t(f"C 盘可用 {c_disk.free_gb:.2f} GiB", f"C: {c_disk.free_gb:.2f} GiB free")
         text = self.t(
-            f"{disk_text} · 共 {summary['action_count']} 项 · 已选 {summary['selected_count']} 项",
-            f"{disk_text} · {summary['action_count']} actions · {summary['selected_count']} selected")
-        text += f" · {summary['selected_mb']} MiB"
+            f"{disk_text} · 共 {len(self.state.actions)} 项 · 已选 {len(selected)} 项",
+            f"{disk_text} · {len(self.state.actions)} actions · {len(selected)} selected")
+        text += f" · {size} MiB"
         if self.state.last_plan_file:
             text += self.t(" · 计划 ", " · Plan ") + self.state.last_plan_file
         if self.state.last_audit_file:
             text += self.t(" · 审计 ", " · Audit ") + self.state.last_audit_file
         if self.state.scan.scan_error:
             text = self.t(self.state.scan.scan_error, "Scan failed. Check PowerShell, permissions and timeouts.")
-        self.query_one("#summary", Static).update(Text(text))
+        summary_line = self.query_one("#summary", Static)
+        if self._compact:
+            summary_line.update(Text(text))
+        else:
+            paint(summary_line, Text(text))
+
+    def _selection_title(self):
+        row = self.query_one("#actions", DataTable).cursor_row
+        title = ""
+        if self.state.is_selectable(row):
+            title = self.t("已选", "Selected") if row in self.state.selected else self.t("未选", "Not selected")
+        self.query_one("#details", Static).border_title = title
 
     def _refresh_details(self) -> None:
         details = self.query_one("#details", Static)
-        table = self.query_one("#actions", DataTable)
+        self._selection_title()
         action = self._current_action()
         if not action:
             details.update(self.t("扫描失败，修复后请重新扫描。", "Resolve the scan error and retry.")
                            if self.state.scan.scan_error else self.t("暂无清理建议。", "No cleanup suggestions."))
             return
         name, hint = action_text(action, self.lang)
-        selected = self.t("已选", "Selected") if table.cursor_row in self.state.selected else self.t("未选", "Not selected")
-        if not self.state.is_selectable(table.cursor_row):
-            selected = self.t("仅供查看，受清理策略保护", "Review only · Protected by policy")
+        warning = ""
+        if not self.state.is_selectable(self.query_one("#actions", DataTable).cursor_row):
+            warning = self.t("仅供查看，受清理策略保护\n", "Review only · Protected by policy\n")
         details.update(Text(
-            f"{name}\n\n{selected} · {action.size_mb:.1f} MiB\n"
+            f"{name}\n\n{warning}{action.size_mb:.1f} MiB\n"
             f"{self.t('风险', 'Risk')}: {self.label(action.risk)}\n"
             f"{self.t('操作', 'Action')}: {self.label(action.action)}\n"
             f"{self.t('来源', 'Source')}: {self.label(action.source)} · {action.rule_id or '-'}\n\n"
@@ -568,21 +777,27 @@ class DiskCleanerTUI(App):
     def doc(self, text):
         return doctor_text(text, self.lang)
 
+    def _doctor_score(self, report):
+        self.query_one("#doctor-summary", Static).update(
+            f"{self.t('评分', 'Score')}: [bold]{report.score}/100[/] | {self.doc(report.verdict)} | "
+            f"{self.t('保存位置', 'Saved')}: {self.state.last_doctor_file or '-'}"
+        )
+
     def _refresh_doctor(self) -> None:
         report = self.state.doctor_report
         table = self.query_one("#doctor-findings", DataTable)
         table.clear()
         if not report:
-            self.query_one("#doctor-summary", Static).update(
-                self.t("按 F5 或点击运行体检，检查当前工作站。", "Press F5 or Run doctor to assess this workstation.")
-            )
+            phase = self._operations.get("doctor-tab")
+            prompt = self.t("按 F5 运行体检，完成后可保存。", "Press F5 to run doctor before saving.")
+            if phase and phase[1] == "!":
+                prompt = self.t("体检失败，请检查 PowerShell 和系统权限，按 F5 重试。",
+                                "Doctor failed. Check PowerShell and permissions. F5 to retry.")
+            self.query_one("#doctor-summary", Static).update(prompt)
             self.query_one("#doctor-details", Static).update(self.t("尚无体检报告。", "No doctor report yet."))
             return
 
-        self.query_one("#doctor-summary", Static).update(
-            f"{self.t('评分', 'Score')}: [bold]{report.score}/100[/] | {self.doc(report.verdict)} | "
-            f"{self.t('保存位置', 'Saved')}: {self.state.last_doctor_file or '-'}"
-        )
+        self._doctor_score(report)
         for index, finding in enumerate(report.findings):
             table.add_row(
                 self._severity_markup(finding.severity),
@@ -664,47 +879,55 @@ class DiskCleanerTUI(App):
         }
         return f"[{colors.get(severity, 'white')}]{self.label(severity)}[/]"
 
-    def action_toggle(self) -> None:
+    def _change_selection(self, operation):
+        if self._busy or self.query_one(TabbedContent).active != "cleanup-tab":
+            return
         table = self.query_one("#actions", DataTable)
-        if self.state.toggle(table.cursor_row):
-            self._refresh_table()
-            self._refresh_summary()
-            self._refresh_details()
-        elif not self.state.is_selectable(table.cursor_row):
-            self.notify(self.t("当前项目受清理策略保护，仅供查看。", "This row cannot be selected."), severity="warning")
+        if operation in ("safe", "clear"):
+            before = self.state.selected.copy()
+            if operation == "safe":
+                self.state.auto_select_safe()
+            else:
+                self.state.clear_selection()
+            changed = before ^ self.state.selected
+        else:
+            row = table.cursor_row
+            if not self.state.is_selectable(row):
+                self.notify(self.t("当前项目受清理策略保护，仅供查看。", "Review only · Protected by policy"),
+                            severity="warning")
+                return
+            if not operation(row):
+                return
+            changed = (row,)
+        if not changed:
+            return
+        table.refresh_marks(changed)
+        self._refresh_summary()
+        settle(self.query_one("#summary"))
+        if table.cursor_row in changed:
+            self._selection_title()
+
+    def action_toggle(self) -> None:
+        self._change_selection(self.state.toggle)
 
     def action_select_current(self) -> None:
-        table = self.query_one("#actions", DataTable)
-        if self.state.select(table.cursor_row):
-            self._refresh_table()
-            self._refresh_summary()
-            self._refresh_details()
-        elif not self.state.is_selectable(table.cursor_row):
-            self.notify(self.t("当前项目受清理策略保护，仅供查看。", "This row cannot be selected."), severity="warning")
+        self._change_selection(self.state.select)
 
     def action_select_safe(self) -> None:
-        self.state.auto_select_safe()
-        self._refresh_table()
-        self._refresh_summary()
-        self._refresh_details()
+        self._change_selection("safe")
 
     def action_deselect_current(self) -> None:
-        table = self.query_one("#actions", DataTable)
-        if self.state.deselect(table.cursor_row):
-            self._refresh_table()
-            self._refresh_summary()
-            self._refresh_details()
+        self._change_selection(self.state.deselect)
 
     def action_clear_selection(self) -> None:
-        if self.state.clear_selection():
-            self._refresh_table()
-            self._refresh_summary()
-            self._refresh_details()
+        self._change_selection("clear")
 
     def action_execute_dry_run(self) -> None:
         self._execute_selected(dry_run=True)
 
     def action_execute_real(self) -> None:
+        if isinstance(self.screen, ConfirmExecuteScreen):
+            return
         if self._busy or self.query_one(TabbedContent).active != "cleanup-tab":
             return
         selected = self.state.selected_actions()
@@ -717,23 +940,23 @@ class DiskCleanerTUI(App):
         )
 
     def action_run_doctor(self) -> None:
-        if self._tidyc_shutting_down:
+        if self._tidyc_shutting_down or self._doctor_busy:
             return
+        self._doctor_busy = True
+        self.query_one("#btn_doctor", Button).disabled = True
+        self.query_one("#btn_doctor_save", Button).disabled = True
+        self._phase("doctor-tab", "…", "采集硬件和性能信息", "Checking workstation")
         self.query_one("#doctor-summary", Static).update(
             self.t("正在采集硬件和性能信息…", "Collecting workstation hardware and performance signals...")
         )
         self.run_worker(self._doctor_worker, thread=True)
 
     def _doctor_worker(self) -> None:
-        raw = scan_doctor_raw(cancel_event=self._cancel_event)
-        if self._tidyc_shutting_down or self._cancel_event.is_set():
-            return
-        if not raw:
-            self.call_from_thread(
-                lambda: self.notify(self.t("体检失败，请检查 PowerShell 和系统权限。", "Doctor scan failed."), severity="error", timeout=8)
-            )
-            return
-        report = analyze_doctor(raw)
+        try:
+            raw = scan_doctor_raw(cancel_event=self._cancel_event)
+            report = analyze_doctor(raw) if raw else None
+        except (OSError, ValueError):
+            report = None
         if self._tidyc_shutting_down or self._cancel_event.is_set():
             return
         self.call_from_thread(self._apply_doctor_report, report)
@@ -741,17 +964,35 @@ class DiskCleanerTUI(App):
     def _apply_doctor_report(self, report) -> None:
         if self._tidyc_shutting_down:
             return
+        self._doctor_busy = False
+        self.query_one("#btn_doctor", Button).disabled = False
+        self.query_one("#btn_doctor_save", Button).disabled = report is None
+        self.state.last_doctor_file = ""
         self.state.doctor_report = report
+        if report is None:
+            self._phase("doctor-tab", "!", "体检失败", "Doctor failed")
         self._refresh_doctor()
+        if report is None:
+            self.notify(self.t("体检失败，按 F5 重试。", "Doctor failed. F5 to retry."), severity="error", timeout=8)
+        else:
+            self._phase("doctor-tab", "✓", f"体检完成 · {report.score}/100", f"Doctor · {report.score}/100")
+            settle(self.query_one("#doctor-summary"), SETTLE)
 
     def action_save_doctor(self) -> None:
-        if not self.state.doctor_report:
+        if self._doctor_busy or not self.state.doctor_report:
             self.notify(self.t("请先运行体检。", "Run doctor first."), severity="warning")
             return
-        path = artifact_path("plans", "doctor-report", "json")
-        Path(path).write_text(report_to_json(self.state.doctor_report), encoding="utf-8")
+        try:
+            path = artifact_path("plans", "doctor-report", "json")
+            Path(path).write_text(report_to_json(self.state.doctor_report), encoding="utf-8")
+        except OSError as exc:
+            self._phase("doctor-tab", "!", "保存失败", "Save failed")
+            self.notify(str(exc), severity="error")
+            return
+        self._phase("doctor-tab", "✓", "体检报告已保存", "Report saved")
         self.state.last_doctor_file = path
-        self._refresh_doctor()
+        self._doctor_score(self.state.doctor_report)
+        settle(self.query_one("#doctor-summary"))
         self.notify(self.t("体检报告已保存：", "Doctor report saved: ") + str(path), timeout=8)
 
     def action_open_cleanup(self) -> None:
@@ -777,6 +1018,8 @@ class DiskCleanerTUI(App):
             self.notify(self.t("尚未选择可执行的清理项。", "No executable actions selected."), severity="warning")
             return
         self._busy = True
+        self._phase("cleanup-tab", "…", "正在预演" if dry_run else "正在执行清理",
+                    "Previewing" if dry_run else "Cleaning")
         self.query_one("#summary", Static).update(self.t("正在处理所选项目…", "Executing selected actions..."))
         self.run_worker(lambda: self._execute_worker(selected, selected_indices, dry_run), thread=True)
 
@@ -815,6 +1058,7 @@ class DiskCleanerTUI(App):
 
     def _preflight_failed(self, message):
         self._busy = False
+        self._phase("cleanup-tab", "!", "准备失败，未执行", "Preflight failed")
         self._refresh_summary()
         self.notify(self.t("无法保存计划或审计，未执行清理。", "Cannot save plan or audit. Cleanup cancelled. ") + message,
                     severity="error")
@@ -830,6 +1074,11 @@ class DiskCleanerTUI(App):
         if self._tidyc_shutting_down:
             return
         self._busy = False
+        if stats.get("audit_error") or stats["failed"]:
+            self._phase("cleanup-tab", "!", "执行异常，请核对结果", "Check execution results")
+        else:
+            self._phase("cleanup-tab", "✓", "预演完成" if dry_run else "清理完成",
+                        "Preview complete" if dry_run else "Cleanup complete")
         self.state.last_plan_file = plan_file
         self.state.last_audit_file = None if stats.get("audit_error") else audit_file
         removed_count = 0
@@ -840,9 +1089,14 @@ class DiskCleanerTUI(App):
                 if index < len(self.state.actions)
                 and self.state.actions[index].path in completed_paths
             ]
+            table = self.query_one("#actions", DataTable)
+            row = table.cursor_row
             removed_count = self.state.remove_indices(remove_indices)
             if removed_count:
                 self._refresh_table()
+                if table.row_count:
+                    row -= sum(index < row for index in remove_indices)
+                    table.move_cursor(row=min(row, table.row_count - 1), animate=False)
         self._refresh_summary()
         self._refresh_details()
         if stats.get("audit_error"):
@@ -878,21 +1132,23 @@ class DiskCleanerTUI(App):
     def on_data_table_row_highlighted(self, _event: DataTable.RowHighlighted) -> None:
         if _event.data_table.id == "doctor-findings":
             self._refresh_doctor_details()
+            settle(self.query_one("#doctor-details"))
         elif _event.data_table.id == "actions":
             self._refresh_details()
+            settle(self.query_one("#details"))
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         periods = {"history-week": 7, "history-month": 30, "history-quarter": 90}
         if event.button.id in periods:
             self.days = periods[event.button.id]
-            self._render_history()
+            self._load_history()
             return
         mapping = {
             "language": self.action_language,
             "history-save": self._capture,
-            "history-reload": self._render_history,
+            "history-reload": self._load_history,
             "large-start": self._start_large,
-            "large-cancel": self._large_cancel.set,
+            "large-cancel": self._cancel_large,
             "btn_rescan": self.action_rescan,
             "btn_select": self.action_select_current,
             "btn_safe": self.action_select_safe,

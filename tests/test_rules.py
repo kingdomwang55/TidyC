@@ -1784,6 +1784,98 @@ def test_history_auto_save_scope_and_config():
             assert len(history.growth()["trend"]) == 2
 
 
+def test_windows_motion_preference():
+    import ctypes
+    from unittest.mock import patch
+    from tui.motion import reduced_motion
+
+    def read_setting(code, unused, output, flags):
+        assert code == 0x1042
+        ctypes.cast(output, ctypes.POINTER(ctypes.c_int))[0] = enabled
+        return 1
+
+    with patch.object(sys, "platform", "win32"), patch.object(ctypes, "windll", create=True) as dll, \
+            patch.dict(os.environ, TEXTUAL_ANIMATIONS="full"):
+        dll.user32.SystemParametersInfoW.side_effect = read_setting
+        for enabled in (1, 0):
+            assert reduced_motion({}) == (not enabled)
+        dll.user32.SystemParametersInfoW.side_effect = OSError()
+        assert reduced_motion({})
+
+
+def test_motion_interruption_and_layout():
+    import asyncio
+    from unittest.mock import patch
+    from textual.widgets import Button, TabbedContent
+    from core.models import ScanResult
+    from tui.app import DiskCleanerTUI, ConfirmExecuteScreen
+
+    async def exercise(reduce):
+        app = DiskCleanerTUI(config={"language": "en", "reduce_motion": reduce,
+                                     "history": {"auto_save": False}})
+        async with app.run_test(size=(120, 38)) as pilot:
+            await app.workers.wait_for_complete()
+            await pilot.pause()
+            table = app.query_one("#actions")
+            table.move_cursor(row=150, animate=False)
+            await pilot.pause()
+            offset = table.scroll_offset
+            with patch.object(table, "clear", side_effect=AssertionError("table rebuilt")):
+                for _ in range(3):
+                    app.action_toggle()
+                if reduce:
+                    assert app.animation_level == "none" and table.emphasis == 0
+                await pilot.pause(0.2)
+                assert table.cursor_row == 150 and offset == table.scroll_offset
+                assert app.state.selected == {150}
+                assert "✓" in table.render_line(150 - offset.y + table.header_height).text
+            with patch.object(app, "_execute_selected") as execute:
+                app.action_execute_real()
+                await pilot.pause()
+                assert isinstance(app.screen, ConfirmExecuteScreen)
+                await pilot.press("escape")
+                await pilot.pause(0.2)
+                assert not isinstance(app.screen, ConfirmExecuteScreen)
+                execute.assert_not_called()
+            tabs = app.query_one(TabbedContent)
+            for width, height, theme in [(32, 22, "textual-dark"), (36, 24, "textual-light"), (78, 22, "textual-dark"),
+                                         (140, 45, "textual-light")]:
+                app.theme = theme
+                await pilot.resize_terminal(width, height)
+                app.action_language()
+                for pane, group in [("cleanup", "buttons"), ("history", "history-buttons"),
+                                    ("large", "large-buttons"), ("doctor", "doctor-buttons")]:
+                    tabs.active = pane + "-tab"
+                    await pilot.pause()
+                    for button in app.query_one("#" + group).query(Button):
+                        region = button.region
+                        assert 0 <= region.x < region.right <= width and 0 <= region.y < region.bottom <= height, (
+                            width, height, button.id, region)
+            assert app.state.selected == {150} and table.cursor_row == 150
+            for days in (30, 90, 7):
+                app.days = days
+                latest = app._load_history()
+            await latest.wait()
+            await pilot.pause()
+            assert app._operations["history-tab"][3] == "Last 7 days"
+            app._history_ready(app._history_seq - 1, None, "stale")
+            assert not app._history_read_error
+            with patch("tui.app.scan_doctor_raw", return_value={}) as scan:
+                app.action_run_doctor()
+                app.action_run_doctor()
+                await app.workers.wait_for_complete()
+                scan.assert_called_once()
+                assert not app._doctor_busy and app._operations["doctor-tab"][1] == "!"
+                assert app.query_one("#btn_doctor_save").disabled
+
+    actions = [CleanupAction(f"Cache {i}", f"C:/Sample/{i}", 5, risk="low") for i in range(300)]
+    with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, LOCALAPPDATA=folder), \
+            patch("tui.app.scan_system", return_value=ScanResult()), \
+            patch("tui.app.RuleAnalyzer.analyze", return_value=actions), patch("tui.app.language.remember"):
+        for reduce in (False, True):
+            asyncio.run(exercise(reduce))
+
+
 if __name__ == "__main__":
     sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
     test_funcs = [v for k, v in sorted(globals().items())
