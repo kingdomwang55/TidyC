@@ -74,11 +74,21 @@ $result.c_top_dirs = $cTop
 $localAppData = $env:LOCALAPPDATA
 $roamingAppData = $env:APPDATA
 
+$userTempPath = Join-Path $localAppData 'Temp'
+$userTempBytes = $null
+
 function Scan-Children {
-    param([string]$Base, [int]$MinMB)
+    param([string]$Base, [int]$MinMB, [ref]$TempBytes)
     $out = @()
     Get-ChildItem $Base -Force -ErrorAction SilentlyContinue | Where-Object PSIsContainer | ForEach-Object {
+        # SilentlyContinue still records failures. Keep the original retry for partial reads.
+        $lastError = $Error[0]
         $size = Get-DirSize $_.FullName
+        if ($null -ne $TempBytes -and $_.FullName -ceq $userTempPath -and
+            -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -and
+            [object]::ReferenceEquals($lastError, $Error[0])) {
+            $TempBytes.Value = $size
+        }
         if ($size / 1MB -ge $MinMB) {
             $out += (New-Entry $_.Name $_.FullName $size)
         }
@@ -86,7 +96,7 @@ function Scan-Children {
     return $out
 }
 
-$result.appdata_local = Scan-Children $localAppData $MinSizeMB
+$result.appdata_local = Scan-Children $localAppData $MinSizeMB ([ref]$userTempBytes)
 $result.appdata_roaming = Scan-Children $roamingAppData $MinSizeMB
 
 # --- 5. Windows cache dirs ---
@@ -100,10 +110,15 @@ $cacheDirs = @(
 )
 $cache = @()
 foreach ($d in $cacheDirs) {
+    $bytes = if ($d.name -eq 'User Temp' -and $null -ne $userTempBytes) {
+        $userTempBytes
+    } else {
+        Get-DirSize $d.path
+    }
     $cache += [PSCustomObject]@{
         name    = $d.name
         path    = $d.path
-        size_mb = [math]::Round((Get-DirSize $d.path) / 1MB, 1)
+        size_mb = [math]::Round($bytes / 1MB, 1)
     }
 }
 $result.windows_cache = $cache

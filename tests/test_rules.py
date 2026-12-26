@@ -1876,6 +1876,133 @@ def test_motion_interruption_and_layout():
             asyncio.run(exercise(reduce))
 
 
+def test_disabled_llm_does_not_walk_candidates():
+    from unittest.mock import patch
+    from core.models import DirEntry, ScanResult
+
+    class Disabled:
+        enabled = False
+
+        def analyze_directory(self, *args, **kwargs):
+            raise AssertionError("Inactive model should never receive data")
+
+    with tempfile.TemporaryDirectory() as root:
+        scan = ScanResult(appdata_local=[DirEntry("App", root, 512)])
+        with patch("core.analyzer.load_rules", return_value=[]), \
+                patch("core.analyzer.load_heuristic_patterns", return_value=[]), \
+                patch("core.analyzer.children_of", side_effect=AssertionError("Redundant directory listing")):
+            assert RuleAnalyzer(Disabled()).analyze(scan) == []
+
+
+def test_jetbrains_active_file_needs_one_pass():
+    import time
+    from unittest.mock import patch
+
+    with tempfile.TemporaryDirectory() as tmp:
+        old = Path(tmp) / "Idea2024.1"
+        sub = old / "data"
+        sub.mkdir(parents=True)
+        (Path(tmp) / "Idea2025.1").mkdir()
+        (sub / "fresh").write_bytes(b"x" * 1024**2)
+        (sub / "extra").write_bytes(b"x" * 1024**2)
+        stamp = time.time() - 90 * 86400
+        for folder in (sub, old):
+            os.utime(folder, (stamp, stamp))
+        visits = []
+        scandir = os.scandir
+
+        def record(path):
+            visits.append(Path(path))
+            return scandir(path)
+
+        with patch.object(os, "scandir", record):
+            actions = RuleAnalyzer()._detect_jetbrains_old({"scan_path": tmp})
+        assert [(a.action, a.size_mb) for a in actions] == [("skip", 2)]
+        assert visits.count(old) == visits.count(sub) == 1, visits
+
+
+def test_jetbrains_rechecks_activity_before_recommending_removal():
+    import time
+    from unittest.mock import patch
+
+    with tempfile.TemporaryDirectory() as tmp:
+        old = Path(tmp) / "Idea2024.1"
+        old.mkdir()
+        (Path(tmp) / "Idea2025.1").mkdir()
+        file = old / "index"
+        file.write_bytes(b"x" * 1024**2)
+        stamp = time.time() - 90 * 86400
+        for path in (file, old):
+            os.utime(path, (stamp, stamp))
+        walk = os.walk
+
+        def write_after_first_pass(path):
+            yield from walk(path)
+            os.utime(file, None)
+
+        with patch.object(os, "walk", write_after_first_pass):
+            actions = RuleAnalyzer()._detect_jetbrains_old({"scan_path": tmp})
+        assert [(a.action, a.size_mb) for a in actions] == [("skip", 1)]
+
+
+def test_small_directory_matching_multiple_patterns_is_sized_once():
+    import re
+    from unittest.mock import patch
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "cache-logs"
+        path.mkdir()
+        (path / "small").write_text("tiny", encoding="ascii")
+        patterns = [(re.compile(expr), {}) for expr in ("cache.*", ".*logs")]
+        scans = []
+        scandir = os.scandir
+
+        def record(folder):
+            scans.append(folder)
+            return scandir(folder)
+
+        with patch.object(os, "scandir", record):
+            assert not RuleAnalyzer()._try_match(str(path), path.name, "App", patterns, [])
+        assert len(scans) == 1, scans
+
+
+def test_dedupe_keeps_separate_names_and_honors_first_policy():
+    items = [
+        CleanupAction("blocked", "Apps/A", 1, action="skip"),
+        CleanupAction("duplicate", "Apps/./A", 1, risk="low"),
+        CleanupAction("allowed", "Apps/A/B", 1, risk="low"),
+        CleanupAction("sibling", "Apps/A/BB", 1, risk="low"),
+        CleanupAction("descendant", "Apps/A/B/sub/child", 1, risk="low"),
+        CleanupAction("other", "Apps/AA", 1, risk="low"),
+    ]
+    assert [a.name for a in RuleAnalyzer._dedupe_nested(items)] == [
+        "blocked", "other", "allowed", "sibling"
+    ]
+
+
+def test_system_scan_reuses_local_temp_even_below_threshold():
+    import shutil
+    import subprocess
+
+    shell = shutil.which("powershell") or shutil.which("pwsh")
+    if not shell:
+        if os.name == "nt":
+            raise AssertionError("Windows PowerShell unavailable")
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, size in (("Local", 1), ("Roaming", 3)):
+            folder = Path(tmp).resolve() / name / "Temp"
+            folder.mkdir(parents=True)
+            with (folder / "cache").open("wb") as stream:
+                stream.truncate(size * 1024**2)
+        script = Path(__file__).resolve().with_name("check_temp_scan.ps1")
+        result = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                                 "-File", str(script), str(Path(tmp).resolve())],
+                                capture_output=True, timeout=30)
+        assert result.returncode == 0, result.stderr.decode(errors="replace")
+        assert result.stdout.strip() == b"ok", result.stdout
+
+
 if __name__ == "__main__":
     sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
     test_funcs = [v for k, v in sorted(globals().items())

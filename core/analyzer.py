@@ -22,7 +22,7 @@ from .files import old_files
 from .paths import resource_path
 from .policy import is_executable_action, normalize_risk
 from .safety import assess_risk
-from .utils import dir_size_mb, children_of
+from .utils import dir_size_mb, dir_size_and_activity, children_of
 
 _RULES_DIR = resource_path("rules")
 
@@ -85,7 +85,7 @@ class RuleAnalyzer:
             actions.append(act)
 
         # 4. LLM 兜底
-        if self.llm:
+        if self.llm and getattr(self.llm, "enabled", True):
             actions.extend(self._llm_fallback(scan_result, actions))
 
         actions = self._dedupe_nested(actions)
@@ -96,18 +96,19 @@ class RuleAnalyzer:
     def _dedupe_nested(actions: List[CleanupAction]) -> List[CleanupAction]:
         """丢弃可执行动作已覆盖的子目录 action，避免重复计算与重复执行。"""
         kept: List[CleanupAction] = []
-        kept_paths: set[str] = set()
-        blocking_paths: list[str] = []
+        # False keeps the first action for this path but permits its children.
+        kept_paths: dict[str, bool] = {}
         for action in sorted(actions, key=lambda a: len(os.path.normpath(a.path))):
             norm = os.path.normcase(os.path.normpath(action.path))
             if norm in kept_paths:
                 continue
-            if any(norm.startswith(parent + os.sep) for parent in blocking_paths):
-                continue
-            kept.append(action)
-            kept_paths.add(norm)
-            if is_executable_action(action):
-                blocking_paths.append(norm)
+            # Only prefixes ending at a separator can block this action.
+            end = norm.rfind(os.sep)
+            while end >= 0 and not kept_paths.get(norm[:end]):
+                end = norm.rfind(os.sep, 0, end)
+            if end < 0:
+                kept.append(action)
+                kept_paths[norm] = is_executable_action(action)
         return kept
 
     # ================================================================
@@ -209,11 +210,13 @@ class RuleAnalyzer:
         for product, versions in groups.items():
             versions.sort(key=lambda x: x[0], reverse=True)
             for ver, name, full in versions[keep:]:
-                size_mb = dir_size_mb(full)
+                size_mb, is_recently_active = dir_size_and_activity(full, active_cutoff)
                 if size_mb < 1:
                     continue
-                latest_mtime = self._latest_mtime(full)
-                is_recently_active = latest_mtime >= active_cutoff
+                # A recent write is enough to protect the version. Before recommending
+                # removal, recheck directories and writes that raced the size pass.
+                if not is_recently_active:
+                    is_recently_active = self._latest_mtime(full) >= active_cutoff
                 if is_recently_active:
                     risk = "medium"
                     action = "skip"
@@ -376,7 +379,7 @@ class RuleAnalyzer:
             if regex.match(name):
                 size_mb = dir_size_mb(path)
                 if size_mb < 1:
-                    continue   # 跳过此模式，尝试下一个
+                    return False  # All patterns use the same size threshold.
                 action_type = pattern.get("action", "delete_contents")
                 action = CleanupAction(
                     name=display_name,
