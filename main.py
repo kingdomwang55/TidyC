@@ -51,7 +51,7 @@ from llm.client import LLMClient
 
 PACKAGE_NAME = "tidyc"
 APP_NAME = "tidyc"
-FALLBACK_VERSION = "0.2.0"
+FALLBACK_VERSION = "0.2.1"
 
 
 def _configure_stdio() -> None:

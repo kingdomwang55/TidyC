@@ -995,7 +995,7 @@ def test_heuristic_scans_children_under_skip_covered_path():
 
         actions = analyzer._match_heuristics(scan)
 
-        assert [os.path.relpath(a.path, app) for a in actions] == ["OldVersion/logs"]
+        assert [os.path.relpath(a.path, app) for a in actions] == [os.path.join("OldVersion", "logs")]
     finally:
         sh.rmtree(tmp, ignore_errors=True)
 
@@ -1584,14 +1584,16 @@ def test_migration_outcome_survives_audit_failure():
     audit = Mock()
     audit.event.side_effect = [None, OSError("full")]
     migrator = Migrator(audit=audit)
-    with patch("core.migrator.os.path.exists", return_value=True), \
-            patch("core.migrator.os.path.islink", return_value=False), \
-            patch("core.migrator.os.path.splitdrive", side_effect=[("C:", ""), ("D:", "")]), \
+    import ntpath
+    with patch("core.migrator.os") as filesystem, \
             patch.object(migrator, "_copy_tree", return_value=True), \
             patch.object(migrator, "_verify", return_value=True), \
-            patch("core.migrator.os.rename"), patch("core.migrator.shutil.rmtree"), \
+            patch("core.migrator.shutil.rmtree"), \
             patch("core.safety.create_symlink", return_value=True):
-        assert migrator.migrate("source", "destination")
+        filesystem.path.exists.return_value = True
+        filesystem.path.islink.return_value = False
+        filesystem.path.splitdrive.side_effect = ntpath.splitdrive
+        assert migrator.migrate("C:/source", "D:/destination")
         assert "migration_success" in migrator.audit_error
 
 

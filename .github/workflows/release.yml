@@ -32,11 +32,14 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[release]"
 
-      - name: Validate source
-        run: |
-          python -m compileall -q .
-          python tests/test_rules.py
-          tidyc validate-rules
+      - name: Compile source
+        run: python -m compileall -q .
+
+      - name: Run Windows tests
+        run: python tests/test_rules.py
+
+      - name: Validate rules
+        run: tidyc validate-rules
 
       - name: Build Windows zip
         shell: powershell

@@ -4,6 +4,13 @@ All notable changes to this project will be documented here.
 
 This project follows a pragmatic pre-1.0 changelog. Dates use ISO format.
 
+## 0.2.1 - 2026-12-26
+
+### Fixed
+
+- Run Windows tests in a dedicated release step so a later command cannot mask a test failure.
+- Use native path separators in the heuristic test and isolate the migration filesystem mock from Windows internals.
+
 ## 0.2.0 - 2026-12-26
 
 ### Added
