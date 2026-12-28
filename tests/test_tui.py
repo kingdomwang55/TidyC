@@ -629,6 +629,7 @@ class ConfirmationTests(unittest.IsolatedAsyncioTestCase):
             await pilot.click("#actions", offset=(1, 2))
             await pilot.click("#btn_exec")
             await pilot.press("escape")
+            await pilot.pause()
             self.assertEqual(app.focused.id, "actions")
             self.assertEqual(app.focused.cursor_row, 1)
             await pilot.press("space")
