@@ -8,7 +8,7 @@ Python or project dependencies first.
 The release includes two independent Windows x64 ZIP files. The main archive contains the application.
 
 ```text
-tidyc-0.4.1-windows-x64.zip
+tidyc-0.4.2-windows-x64.zip
 ├── tidyc.exe
 ├── QUICKSTART.txt
 ├── README.md
@@ -34,7 +34,10 @@ commands as the Python entry point:
 ```
 
 Rules, PowerShell scanner scripts, and docs are bundled into the executable.
-Plans and audit logs are written to the current working directory.
+Plans and audit logs are written to the current working directory. The
+`release` extra pins Textual 8.2.8 and Rich 15.0.0 so the packaged terminal
+runtime matches the Windows-verified version; normal source dependencies keep
+their broader compatibility ranges.
 
 The second archive, `TidyC-Scan-Compare-Windows-x64.zip`, contains the offline scanner comparison. Extract it fully and run `Start.cmd`. It compares the pinned v0.2.1 scanner against the release scanner with the same rules and Python runtime. It writes reports under `Results` without executing cleanup.
 
@@ -91,24 +94,30 @@ Publishing checklist:
 2. Update `pyproject.toml` version.
 3. Run `python tests/test_rules.py`, `python tests/test_tui.py` and `python tests/test_scan_compare.py`.
 4. Run `tidyc validate-rules`.
-5. Create and push a tag, for example `v0.4.1`.
+5. Create and push a tag, for example `v0.4.2`.
 6. Download the workflow artifact and smoke-test it on a Windows machine.
+7. Open the packaged TUI in a real console. Capture both the loading and result
+   views, switch languages and pages, select an item, open Preview and the
+   review sheet, and resize to 80×24. Do not treat HeadlessDriver images or the
+   launch probe as visual acceptance. See `windows-ui-acceptance-2026-12-28.md`.
 
 ## Smoke test a built exe
 
 ```powershell
-.\dist\tidyc-0.4.1-windows-x64\tidyc.exe --version
-.\dist\tidyc-0.4.1-windows-x64\tidyc.exe validate-rules
-.\dist\tidyc-0.4.1-windows-x64\tidyc.exe self-check
+.\dist\tidyc-0.4.2-windows-x64\tidyc.exe --version
+.\dist\tidyc-0.4.2-windows-x64\tidyc.exe validate-rules
+.\dist\tidyc-0.4.2-windows-x64\tidyc.exe self-check
 $env:TIDYC_PROBE_TUI_LAUNCH = "1"
-.\dist\tidyc-0.4.1-windows-x64\tidyc.exe
+.\dist\tidyc-0.4.2-windows-x64\tidyc.exe
 Remove-Item Env:\TIDYC_PROBE_TUI_LAUNCH
-.\dist\tidyc-0.4.1-windows-x64\tidyc.exe doctor --json > doctor-report.json
-.\dist\tidyc-0.4.1-windows-x64\tidyc.exe analyze --json > plan.json
+.\dist\tidyc-0.4.2-windows-x64\tidyc.exe doctor --json > doctor-report.json
+.\dist\tidyc-0.4.2-windows-x64\tidyc.exe analyze --json > plan.json
 ```
 
 Do not run the no-argument command in unattended CI because it intentionally
-opens the interactive TUI unless `TIDYC_PROBE_TUI_LAUNCH=1` is set.
+opens the interactive TUI unless `TIDYC_PROBE_TUI_LAUNCH=1` is set. That probe
+returns before mounting the interface; it verifies the entry point and imports,
+not fonts, colors, input, layout or terminal repainting.
 
 ## Optional LLM config
 

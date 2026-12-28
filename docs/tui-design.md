@@ -57,6 +57,28 @@ content and final dimensions. Set focus to Cancel or Back before the first
 paint. The buttons must stay in place while the sheet opens. A quick quit
 can safely interrupt mounting.
 
+## Windows real-terminal compatibility
+
+`tui/terminal.py` configures truecolor before importing Textual. Otherwise a
+fresh conhost is classified from its console mode before `WindowsDriver` has
+enabled VT output, reducing the theme to 256 colors. An explicit
+`TEXTUAL_COLOR_SYSTEM` choice is preserved. Windows release builds pin the
+verified Textual and Rich versions through the `release` extra.
+
+Windows uses `≡` for the menu, `√` for completion and checked items, and an
+ASCII spinner because the default NSimSun console font lacks the original
+menu, check and Braille glyphs. The footer uses `1-4` and omits ellipses from
+shortcut labels. Ambiguous-width characters in a full-width bottom row can
+make a Chinese conhost scroll and discard the first row. Do not restore `1–4`
+or `清理…` there without a real-console regression check.
+
+Ordinary selection and status updates remain incremental. A window resize
+schedules one full compositor paint 200 ms after the latest size event, since
+conhost can otherwise retain cells from the previous arrangement. Headless
+`run_test` checks do not validate this path; visual acceptance requires real
+Windows console captures, console-queue keyboard and SGR mouse input, and both
+wide and 80×24 windows.
+
 ## Selection rules
 
 - Start each new scan with nothing selected. Only eligible items count toward the available total.

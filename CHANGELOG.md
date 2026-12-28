@@ -4,6 +4,27 @@ All notable changes to this project will be documented here.
 
 This project follows a pragmatic pre-1.0 changelog. Dates use ISO format.
 
+## 0.4.2 - 2026-12-28
+
+### Windows x64
+
+- **下载新版**　下载 `tidyc-0.4.2-windows-x64.zip`，完整解压后双击 `tidyc.exe`，无需安装 Python。本版修复真实 Windows 终端中的颜色、字符、错行和缩放残留。
+- **实机验收**　传统 conhost 与 Windows Terminal 均已实际截图验证；中英文、勾选、预演、回执、确认框和 80×24 缩放保持可用。
+- **可选的扫描对比**　单独下载 `TidyC-Scan-Compare-Windows-x64.zip`，解压后双击 `Start.cmd`。工具只读运行，不执行清理。
+
+### Fixed
+
+- Preserve the truecolor theme in a fresh Windows console instead of letting
+  Textual classify it as 256 colors before its Windows driver enables VT.
+- Use menu/completion glyphs covered by common Windows console fonts and an
+  ASCII spinner. Keep ambiguous-width ellipsis and en-dash marks out of the
+  conhost bottom row so full-screen updates cannot scroll the first row out of
+  view.
+- Repaint once after console resizing settles to remove stale details while
+  preserving incremental updates for selection and other frequent input.
+- Pin the Windows release build to the real-terminal-verified Textual 8.2.8 and
+  Rich 15.0.0 runtime. Add real conhost and Windows Terminal acceptance captures.
+
 ## 0.4.1 - 2026-12-28
 
 ### Windows x64

@@ -244,7 +244,9 @@ Press `1` to `4` to switch between Cleanup, Large files, Disk history and Doctor
 
 Press `Ctrl+X` to review the items before cleaning. Press `Esc` to return to the list. The estimate is the size of checked items. Files in the Recycle Bin can still occupy space. Tool commands may be irreversible. Press `F2` in Cleanup for the last result and log locations.
 
-![Cleanup with one item checked, using sample data](assets/tui-2026-12-27/09-selection-en.png)
+![Real Windows Terminal cleanup view with sample data](assets/windows-2026-12-28/06-windows-terminal-en.png)
+
+This is a direct Windows Terminal capture, not a macOS-rendered mock-up. See the [Windows real-terminal acceptance record](docs/windows-ui-acceptance-2026-12-28.md) for conhost, 80×24 resizing and packaged-exe checks.
 
 ### Disk history
 

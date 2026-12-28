@@ -7,6 +7,10 @@ The TUI is the default user interface for TidyC. In the Windows release zip,
 double-click `tidyc.exe` to open it. From a terminal, running `tidyc` without
 arguments opens the same interface.
 
+Windows Terminal is recommended. The traditional Windows console is also
+supported: it uses compatible `≡` / `√` markers and an ASCII activity spinner.
+The interface keeps the same controls and selection behavior in both terminals.
+
 Start the TUI from a terminal:
 
 ```bash

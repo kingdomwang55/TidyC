@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tidyc"
-version = "0.4.1"
+version = "0.4.2"
 description = "Advisor-first Windows cleanup and AI coding workstation optimizer."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -36,6 +36,9 @@ dependencies = [
 [project.optional-dependencies]
 release = [
   "pyinstaller>=6.0",
+  # Keep packaged terminal behavior identical to the Windows-verified runtime.
+  "rich==15.0.0",
+  "textual==8.2.8",
 ]
 
 [project.scripts]

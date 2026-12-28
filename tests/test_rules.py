@@ -1829,6 +1829,7 @@ def test_motion_interruption_and_layout():
     from textual.widgets import Button, TabbedContent
     from core.models import ScanResult
     from tui.app import DiskCleanerTUI, ConfirmExecuteScreen
+    from tui.terminal import CHECKED_ICON
 
     async def exercise(reduce):
         app = DiskCleanerTUI(config={"language": "en", "reduce_motion": reduce,
@@ -1848,7 +1849,7 @@ def test_motion_interruption_and_layout():
                 await pilot.pause(0.2)
                 assert table.cursor_row == 150 and offset == table.scroll_offset
                 assert app.state.selected == {150}
-                assert "✓" in table.render_line(150 - offset.y + table.header_height).text
+                assert CHECKED_ICON in table.render_line(150 - offset.y + table.header_height).text
             with patch.object(app, "_execute_selected") as execute:
                 app.action_execute_real()
                 await pilot.pause()

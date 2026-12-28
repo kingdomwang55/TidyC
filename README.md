@@ -270,7 +270,9 @@ tidyc tui --restore-point
 
 扫描结束后默认不勾选。按 `A` 只选安全项，按 `N` 清空。预计处理量按勾选项目计算。文件进入回收站后，C 盘可用空间可能不会立即增加，工具命令也可能无法撤销。
 
-![清理界面示例，扫描完成后默认没有勾选项目](assets/tui-2026-12-27/04-standard.png)
+![Windows Terminal 实机清理页，使用模拟项目数据](assets/windows-2026-12-28/05-windows-terminal.png)
+
+上图直接截自真实 Windows Terminal，不是 macOS 合成效果图。传统 conhost、80×24 缩放及打包 exe 的验证见 [Windows 实机界面验收](docs/windows-ui-acceptance-2026-12-28.md)。
 
 - [界面设计说明](docs/tui-design.md)
 - [首次使用与快捷键](docs/tui-user-guide.md)

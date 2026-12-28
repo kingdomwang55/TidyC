@@ -11,6 +11,13 @@ from core.files import scan_large
 from pathlib import Path
 from typing import Optional
 
+# This must run before importing Textual: its console capability constants are
+# read once, before WindowsDriver enables virtual-terminal output.
+from tui.terminal import (
+    DONE_ICON, MENU_ICON, UNCHECKED_ICON, WINDOWS, configure_terminal_environment,
+)
+configure_terminal_environment()
+
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from tui.dialogs import ConfirmExecuteScreen, ReceiptScreen
@@ -114,9 +121,10 @@ class DiskCleanerTUI(App):
         self._save_blocked = False
         self._result_current = False
         self._measured_free = None
+        self._windows_resize_timer = None
 
     def compose(self) -> ComposeResult:
-        yield StatusHeader(show_clock=True, icon="☰", id="toolbar")
+        yield StatusHeader(show_clock=True, icon=MENU_ICON, id="toolbar")
         with TabbedContent(initial="cleanup-tab"):
             with TabPane("Cleanup", id="cleanup-tab"):
                 with Horizontal(id="metrics"):
@@ -216,6 +224,24 @@ class DiskCleanerTUI(App):
         if not self._busy:
             self._refresh_summary()
         self._toolbar()
+        self._queue_windows_resize_repaint()
+
+    def _queue_windows_resize_repaint(self):
+        """Repaint once after conhost settles, without slowing down input."""
+        if not WINDOWS or self.is_headless:
+            return
+        if self._windows_resize_timer is not None:
+            self._windows_resize_timer.stop()
+        self._windows_resize_timer = self.set_timer(0.2, self._repaint_windows_resize)
+
+    def _repaint_windows_resize(self):
+        self._windows_resize_timer = None
+        if self._tidyc_shutting_down or self.is_headless or not self._screen_stack:
+            return
+        screen = self.screen
+        update = screen._compositor.render_update(full=True)
+        if update is not None:
+            self._display(screen, update)
 
     def _toolbar(self):
         active = self.query_one(TabbedContent).active
@@ -225,7 +251,7 @@ class DiskCleanerTUI(App):
         indicator = self.query_one("#activity", Activity)
         busy, symbol, zh, en = state or (False, "·", *TABS[active])
         indicator.set_class(symbol == "!", "failed")
-        indicator.set_class(symbol == "✓", "done")
+        indicator.set_class(symbol == DONE_ICON, "done")
         indicator.show_state(busy, symbol)
         if self._tiny and state and not busy:
             zh, en = zh.split(" · ")[0], en.split(" · ")[0]
@@ -300,7 +326,9 @@ class DiskCleanerTUI(App):
 
     def _shortcuts(self):
         active = self.query_one(TabbedContent).active
-        hints = [("1–4", None, "切页", "Tabs")]
+        # Ambiguous-width footer glyphs can wrap conhost's last row and scroll
+        # the alternate buffer, discarding the first row of the interface.
+        hints = [("1-4" if WINDOWS else "1–4", None, "切页", "Tabs")]
         if active == "cleanup-tab" and not self._busy and self.state.actions:
             hints += [("Space", "toggle", "勾选", "Select"), ("X", "execute_dry_run", "预演", "Preview"),
                       ("A", "select_safe", "安全项", "Safe only"), ("N", "clear_selection", "清空", "Clear"),
@@ -317,6 +345,8 @@ class DiskCleanerTUI(App):
         room = self._columns - 2 - cell_len(quit_label) - 4
         for key, action, zh, en in hints:
             label = self.t(zh, en)
+            if WINDOWS:
+                label = label.replace("…", "")
             width = cell_len(key + " " + label) + 2
             if width <= room:
                 part = Text.assemble((key, "bold"), " " + label)
@@ -448,7 +478,7 @@ class DiskCleanerTUI(App):
             if error or self._history_error:
                 self._phase("history-tab", "!", "快照或历史读取失败", "Snapshot or history failed")
             else:
-                self._phase("history-tab", "✓", f"最近 {self.days} 天", f"Last {self.days} days")
+                self._phase("history-tab", DONE_ICON, f"最近 {self.days} 天", f"Last {self.days} days")
             settle(self.query_one("#history-status"), SETTLE)
 
     def _period_buttons(self):
@@ -669,7 +699,7 @@ class DiskCleanerTUI(App):
             self._phase("large-tab", "!", "扫描部分完成", "Scan incomplete")
         else:
             count = report.matches
-            self._phase("large-tab", "✓", f"找到 {count} 个大文件",
+            self._phase("large-tab", DONE_ICON, f"找到 {count} 个大文件",
                         f"{count} large {'file' if count == 1 else 'files'}")
         self._focus_pane("large-tab")
         settle(self.query_one("#large-status"), SETTLE)
@@ -806,7 +836,7 @@ class DiskCleanerTUI(App):
             self._phase("cleanup-tab", "!", "扫描失败，按 R 重试", "Scan failed · R to retry")
         else:
             count = len(actions)
-            self._phase("cleanup-tab", "✓", f"扫描完成 · {count} 项",
+            self._phase("cleanup-tab", DONE_ICON, f"扫描完成 · {count} 项",
                         f"Scan complete · {count} {'item' if count == 1 else 'items'}")
         self._refresh_table()
         self._refresh_capacity()
@@ -826,7 +856,7 @@ class DiskCleanerTUI(App):
                 self._available_count += 1
                 self._available_mb += action.size_mb
                 self._has_safe = self._has_safe or is_auto_safe_action(action)
-            selected = "□" if selectable else "—"
+            selected = UNCHECKED_ICON if selectable else "—"
             risk = LevelLabel(self, effective_risk(action))
             table.add_row(
                 selected, ActionName(self, action),
@@ -1125,7 +1155,7 @@ class DiskCleanerTUI(App):
         if report is None:
             self.notify(self.t("体检失败，按 F5 重试。", "Doctor failed. F5 to retry."), severity="error", timeout=8)
         else:
-            self._phase("doctor-tab", "✓", f"体检完成 · {report.score}/100", f"Doctor · {report.score}/100")
+            self._phase("doctor-tab", DONE_ICON, f"体检完成 · {report.score}/100", f"Doctor · {report.score}/100")
             settle(self.query_one("#doctor-summary"), SETTLE)
 
     def action_save_doctor(self) -> None:
@@ -1139,7 +1169,7 @@ class DiskCleanerTUI(App):
             self._phase("doctor-tab", "!", "保存失败", "Save failed")
             self.notify(str(exc), severity="error")
             return
-        self._phase("doctor-tab", "✓", "体检报告已保存", "Report saved")
+        self._phase("doctor-tab", DONE_ICON, "体检报告已保存", "Report saved")
         self.state.last_doctor_file = path
         self._doctor_score(self.state.doctor_report)
         self._refresh_doctor_details()
@@ -1234,7 +1264,7 @@ class DiskCleanerTUI(App):
         if stats.get("audit_error") or stats["failed"]:
             self._phase("cleanup-tab", "!", "执行异常，请核对结果", "Check execution results")
         else:
-            self._phase("cleanup-tab", "✓", "预演完成" if dry_run else "清理完成",
+            self._phase("cleanup-tab", DONE_ICON, "预演完成" if dry_run else "清理完成",
                         "Preview complete" if dry_run else "Cleanup complete")
         self.state.last_plan_file = plan_file
         self.state.last_audit_file = None if stats.get("audit_error") else audit_file

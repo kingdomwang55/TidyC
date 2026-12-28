@@ -14,6 +14,7 @@ from textual.strip import Strip
 from textual.widgets import Button, Static
 
 from tui.presentation import FitTable
+from tui.terminal import CHECKED_ICON, SPINNER_FRAMES, UNCHECKED_ICON
 
 # Older Textual releases don't expose the layout switch.
 _PAINT = {"layout": False} if "layout" in inspect.signature(Static.update).parameters else {}
@@ -132,7 +133,7 @@ class Activity(Static):
         self.frame = 0
 
     def advance(self):
-        frames = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+        frames = SPINNER_FRAMES
         self.frame = (self.frame + 1) % len(frames)
         paint(self, frames[self.frame])
 
@@ -236,7 +237,7 @@ class ActionTable(FitTable):
             return line
         parts = list(line)
         for i, part in enumerate(parts):
-            if "□" in part.text and part.style and part.style.meta.get("column") == 0:
+            if UNCHECKED_ICON in part.text and part.style and part.style.meta.get("column") == 0:
                 style = part.style
                 if pressed:
                     style += Style(reverse=True)
@@ -246,6 +247,9 @@ class ActionTable(FitTable):
                     style += Style(color=ink.blend(paper, strength * 0.32).rich_color)
                 if checked:
                     style += Style(bold=True)
-                parts[i] = Segment(part.text.replace("□", "✓" if checked else "□", 1), style)
+                parts[i] = Segment(
+                    part.text.replace(UNCHECKED_ICON, CHECKED_ICON if checked else UNCHECKED_ICON, 1),
+                    style,
+                )
                 break
         return Strip(parts, line.cell_length)

@@ -7,6 +7,7 @@ import unittest
 from contextlib import asynccontextmanager
 from pathlib import Path
 from threading import Event
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -18,6 +19,7 @@ from core.doctor import DoctorFinding, DoctorReport
 from core.files import Coverage, LargeReport
 from core.models import CleanupAction, DiskInfo, ScanResult
 from tui.app import ConfirmExecuteScreen, DiskCleanerTUI
+from tui.terminal import CHECKED_ICON, DONE_ICON, MENU_ICON, SPINNER_FRAMES, WINDOWS
 
 
 def sample_actions():
@@ -65,6 +67,29 @@ async def session(*, size=(108, 32), lang="zh", actions=None, gate=None, reduced
             finally:
                 if gate is not None:
                     gate.set()
+
+
+class WindowsTerminalTests(unittest.TestCase):
+    def test_modern_windows_console_uses_truecolor_without_overriding_user_choice(self):
+        from tui import terminal
+
+        version = SimpleNamespace(major=10, build=19045)
+        with patch.object(terminal, "WINDOWS", True), \
+                patch.object(terminal.sys, "getwindowsversion", create=True, return_value=version), \
+                patch.dict(os.environ, {}, clear=True):
+            terminal.configure_terminal_environment()
+            self.assertEqual(os.environ["TEXTUAL_COLOR_SYSTEM"], "truecolor")
+        with patch.object(terminal, "WINDOWS", True), \
+                patch.dict(os.environ, {"TEXTUAL_COLOR_SYSTEM": "256"}, clear=True):
+            terminal.configure_terminal_environment()
+            self.assertEqual(os.environ["TEXTUAL_COLOR_SYSTEM"], "256")
+
+    def test_windows_markers_do_not_depend_on_missing_or_braille_glyphs(self):
+        self.assertEqual(MENU_ICON, "≡" if WINDOWS else "☰")
+        self.assertEqual(DONE_ICON, "√" if WINDOWS else "✓")
+        self.assertEqual(CHECKED_ICON, DONE_ICON)
+        if WINDOWS:
+            self.assertTrue(all(frame.isascii() and len(frame) == 1 for frame in SPINNER_FRAMES))
 
 
 class CleanupInputTests(unittest.IsolatedAsyncioTestCase):
@@ -224,7 +249,7 @@ class CleanupInputTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(app.state.selected, {107})
                 self.assertIn("Risk", table.render_line(0).text)
                 row = table.render_line(107 - table.scroll_offset.y + 1).text
-                for label in ("✓", "User temporary files", "low"):
+                for label in (CHECKED_ICON, "User temporary files", "low"):
                     self.assertIn(label, row)
                 table.move_cursor(row=0, animate=False)
                 await pilot.pause()
@@ -304,7 +329,7 @@ class CleanupInputTests(unittest.IsolatedAsyncioTestCase):
         async with session() as (app, pilot):
             await pilot.click("#actions", offset=(1, 2))
             self.assertEqual(app.state.selected, {1})
-            self.assertIn("✓", app.query_one("#actions").render_line(2).text)
+            self.assertIn(CHECKED_ICON, app.query_one("#actions").render_line(2).text)
             for _ in range(2):
                 await pilot.click("#actions", offset=(9, 1))
             self.assertEqual(app.state.selected, {1})
@@ -409,7 +434,7 @@ class LayoutTests(unittest.IsolatedAsyncioTestCase):
                     app.theme = theme
                     await pilot.hover("#btn_dry")
                     await pilot.pause(0.25)
-                    check(("✓", "safe", "medium", "high", "Preview", "Clean…"))
+                    check((CHECKED_ICON, "safe", "medium", "high", "Preview", "Clean…"))
                     await pilot.hover("#btn_exec")
                     await pilot.pause(0.15)
                     check(("Clean…",))
@@ -485,7 +510,7 @@ class LayoutTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(table.max_scroll_x, 0, width)
                 self.assertEqual(table.cursor_row, 28)
                 row = table.render_line(28 - table.scroll_offset.y + 1).text
-                for token in ("✓", "pip", "96", "safe"):
+                for token in (CHECKED_ICON, "pip", "96", "safe"):
                     self.assertIn(token, row, (width, row))
                 self.assertEqual(app.state.selected, {28})
 
@@ -540,6 +565,17 @@ class LayoutTests(unittest.IsolatedAsyncioTestCase):
             self.assertGreater(details.scroll_y, 0)
             await pilot.press("down")
             self.assertEqual(details.scroll_y, 0)
+
+
+    async def test_windows_footer_cannot_wrap_the_last_console_row(self):
+        async with session(lang="zh") as (app, pilot):
+            footer = visible(app).splitlines()[-1]
+            if WINDOWS:
+                self.assertIn("1-4", footer)
+                self.assertNotIn("1–4", footer)
+                self.assertNotIn("清理…", footer)
+            else:
+                self.assertIn("1–4", footer)
 
 
 class ConfirmationTests(unittest.IsolatedAsyncioTestCase):
