@@ -66,6 +66,26 @@ def test_whitelist():
     assert not is_whitelisted("D:\\Data")
 
 
+def test_whitelist_batch_keeps_boundaries_and_rechecks_each_path():
+    import ntpath
+    from unittest.mock import patch
+    from core import safety
+
+    for root in safety.WHITELIST_PREFIXES:
+        assert is_whitelisted(root.swapcase().replace("\\", "/"))
+        assert is_whitelisted(root + r"\Cache\..\缓存")
+        assert not is_whitelisted(root + r".old\Cache")
+        assert not is_whitelisted(root + r"\..\Other")
+
+    paths = [f"D:/Test/{n}/Cache" for n in range(25)]
+    with patch.object(safety, "WHITELIST_PREFIXES", ("D:/Test/1", "D:/Test/2")), \
+            patch.object(ntpath, "normpath", wraps=ntpath.normpath) as normalize:
+        assert [p for p in paths if is_whitelisted(p)] == paths[1:3]
+        assert normalize.call_count <= len(paths) + 2
+    assert not is_whitelisted(paths[1])
+    assert is_whitelisted(r"C:\Windows\System32")
+
+
 def test_risk_assessment():
     assert assess_risk("C:\\Users\\xxx\\AppData\\Local\\Temp", "safe") == "safe"
     assert assess_risk("C:\\Windows\\System32\\config", "safe") == "high"

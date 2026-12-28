@@ -6,6 +6,7 @@ import ntpath
 import os
 import subprocess
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 # 永不触碰的系统目录白名单（前缀匹配，不区分大小写）
@@ -43,14 +44,18 @@ def setup_logging(log_file: str = "cleanup.log") -> None:
     )
 
 
+@lru_cache(maxsize=1)
+def _protected_roots(prefixes: tuple[str, ...]) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """只复用保护目录和子目录前缀，不缓存候选路径或判断结果。"""
+    roots = tuple(ntpath.normcase(ntpath.normpath(p)) for p in prefixes)
+    return roots, tuple(root + ntpath.sep for root in roots)
+
+
 def is_whitelisted(path: str) -> bool:
     """路径是否在白名单内（永不触碰）。"""
     norm = ntpath.normcase(ntpath.normpath(path))
-    for prefix in WHITELIST_PREFIXES:
-        p = ntpath.normcase(ntpath.normpath(prefix))
-        if norm == p or norm.startswith(p + ntpath.sep):
-            return True
-    return False
+    roots, children = _protected_roots(tuple(WHITELIST_PREFIXES))
+    return norm in roots or norm.startswith(children)
 
 
 def assess_risk(path: str, base_risk: str) -> str:
