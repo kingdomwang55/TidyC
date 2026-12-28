@@ -737,6 +737,8 @@ class ConfirmationTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(Path(app.state.last_plan_file).is_file())
             self.assertTrue(Path(app.state.last_audit_file).is_file())
             await pilot.click("#receipt")
+            # The click drains the previous screen's queue. Wait for the new sheet too.
+            await pilot.pause()
             self.assertIn("tui-plan-", visible(app))
             self.assertIn("tui-audit-", visible(app))
             await pilot.press("escape", "space")
@@ -794,6 +796,7 @@ class ConfirmationTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("审计中断", visible(app))
             self.assertFalse(app.state.last_audit_file)
             await pilot.click("#receipt")
+            await pilot.pause()
             self.assertIn("+8.0 MiB", visible(app))
             self.assertIn("write failed", visible(app))
 
