@@ -4,6 +4,30 @@ All notable changes to this project will be documented here.
 
 This project follows a pragmatic pre-1.0 changelog. Dates use ISO format.
 
+## 0.4.0 - 2026-12-28
+
+### Windows x64
+
+- **体验新版**　下载 `tidyc-0.4.0-windows-x64.zip`，完整解压后双击 `tidyc.exe`，无需安装 Python。压缩包内附中英文使用指南。
+- **先试一次预演**　点名称看详情，点方框勾选，按 `X` 预演，按 `F2` 看结果。预演不会删除文件。按 `Ctrl+X` 核对清单，按 `Esc` 取消。
+- **可选的扫描对比**　单独下载 `TidyC-Scan-Compare-Windows-x64.zip`，解压后双击 `Start.cmd`。它对比 v0.2.1 与 v0.4.0 的扫描结果和耗时，只读运行。
+
+### Added
+
+- See C: free space and the size of checked items separately. Press 1–4 to switch views and F2 to revisit the last preview or cleanup result.
+- Review each selected path or tool command before cleanup. Cancel has initial focus. The result shows the observed change in free space when available and flags retained files and interrupted audits.
+
+### Improved
+
+- Keep the selected rows in view while switching languages and resizing the terminal. The four views adapt to narrow windows and respect reduced motion.
+- Show immediate feedback when pressing a checkbox. Release on the same box to select it. Dragging away cancels the press.
+- Update selection totals incrementally and format visible rows on demand for long lists.
+
+### Fixed
+
+- Keep confirmation buttons in place from the first frame and prevent rapid input or quitting during dialog setup from triggering cleanup.
+- Distinguish empty scans, read errors and partial results. Keep protected items visible and unselectable.
+
 ## 0.3.0 - 2026-12-27
 
 ### Windows x64

@@ -8,12 +8,15 @@ Python or project dependencies first.
 The release includes two independent Windows x64 ZIP files. The main archive contains the application.
 
 ```text
-tidyc-0.3.0-windows-x64.zip
+tidyc-0.4.0-windows-x64.zip
 ├── tidyc.exe
 ├── QUICKSTART.txt
 ├── README.md
 ├── LICENSE
 ├── SECURITY.md
+├── docs/
+│   ├── recovery.md
+│   └── tui-user-guide.md
 └── config.example.yaml
 ```
 
@@ -77,8 +80,8 @@ It runs on:
 The workflow:
 
 1. installs Python 3.11 and the project in editable mode;
-2. runs `compileall`, `tests/test_rules.py`, and `tidyc validate-rules`;
-3. runs `scripts\release\build-windows.ps1 -SkipTests`;
+2. compiles the source, runs the rule, terminal and comparison tests, and validates rules
+3. runs `scripts\release\build-windows.ps1 -SkipTests` using PowerShell 7 to preserve UTF-8 instructions
 4. tests, builds and smoke-tests the portable comparison using both scanners
 5. uploads both ZIPs to the `tidyc-windows-x64` workflow artifact and attaches both to GitHub Releases on version tag pushes.
 
@@ -86,22 +89,22 @@ Publishing checklist:
 
 1. Update `CHANGELOG.md`.
 2. Update `pyproject.toml` version.
-3. Run `python tests/test_rules.py`.
+3. Run `python tests/test_rules.py`, `python tests/test_tui.py` and `python tests/test_scan_compare.py`.
 4. Run `tidyc validate-rules`.
-5. Create and push a tag, for example `v0.3.0`.
+5. Create and push a tag, for example `v0.4.0`.
 6. Download the workflow artifact and smoke-test it on a Windows machine.
 
 ## Smoke test a built exe
 
 ```powershell
-.\dist\tidyc-0.3.0-windows-x64\tidyc.exe --version
-.\dist\tidyc-0.3.0-windows-x64\tidyc.exe validate-rules
-.\dist\tidyc-0.3.0-windows-x64\tidyc.exe self-check
+.\dist\tidyc-0.4.0-windows-x64\tidyc.exe --version
+.\dist\tidyc-0.4.0-windows-x64\tidyc.exe validate-rules
+.\dist\tidyc-0.4.0-windows-x64\tidyc.exe self-check
 $env:TIDYC_PROBE_TUI_LAUNCH = "1"
-.\dist\tidyc-0.3.0-windows-x64\tidyc.exe
+.\dist\tidyc-0.4.0-windows-x64\tidyc.exe
 Remove-Item Env:\TIDYC_PROBE_TUI_LAUNCH
-.\dist\tidyc-0.3.0-windows-x64\tidyc.exe doctor --json > doctor-report.json
-.\dist\tidyc-0.3.0-windows-x64\tidyc.exe analyze --json > plan.json
+.\dist\tidyc-0.4.0-windows-x64\tidyc.exe doctor --json > doctor-report.json
+.\dist\tidyc-0.4.0-windows-x64\tidyc.exe analyze --json > plan.json
 ```
 
 Do not run the no-argument command in unattended CI because it intentionally
