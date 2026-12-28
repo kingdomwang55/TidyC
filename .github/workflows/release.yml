@@ -41,6 +41,9 @@ jobs:
       - name: Run Windows tests
         run: python tests/test_rules.py
 
+      - name: Test terminal interactions on Windows
+        run: python tests/test_tui.py
+
       - name: Test scan comparison
         run: python tests/test_scan_compare.py
 
@@ -48,9 +51,8 @@ jobs:
         run: tidyc validate-rules
 
       - name: Build Windows zip
-        shell: powershell
-        run: |
-          powershell -ExecutionPolicy Bypass -File scripts\release\build-windows.ps1 -SkipTests
+        shell: pwsh
+        run: .\scripts\release\build-windows.ps1 -SkipTests
 
       - name: Build offline scan comparison
         run: python scripts/scan_compare/build_bundle.py

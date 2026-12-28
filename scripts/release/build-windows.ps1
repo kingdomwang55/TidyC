@@ -44,6 +44,7 @@ Invoke-Native -FilePath $Python -Arguments @("-m", "pip", "install", "-e", ".[re
 if (-not $SkipTests) {
     Invoke-Native $Python -m compileall -q .
     Invoke-Native $Python tests/test_rules.py
+    Invoke-Native $Python tests/test_tui.py
     Invoke-Native $TidyC validate-rules
 }
 
@@ -60,7 +61,7 @@ Copy-Item "LICENSE" $PackageDir -Force
 Copy-Item "SECURITY.md" $PackageDir -Force
 Copy-Item "config.example.yaml" $PackageDir -Force
 New-Item -ItemType Directory -Force (Join-Path $PackageDir "docs") | Out-Null
-Copy-Item "docs\recovery.md" (Join-Path $PackageDir "docs\recovery.md") -Force
+Copy-Item "docs\recovery.md", "docs\tui-user-guide.md" -Destination (Join-Path $PackageDir "docs") -Force
 
 @"
 TidyC $Version
@@ -68,6 +69,9 @@ TidyC $Version
 Quick start:
   Double-click tidyc.exe to open the TUI.
   双击 tidyc.exe 直接打开 TUI。
+  Click a name for details. Check a box and press X to preview without deleting files.
+  点名称看详情，勾选后按 X 预演，不会删除文件。按 F2 查看结果。
+  Guide / 使用指南  docs\tui-user-guide.md
 
 Terminal:
   .\tidyc.exe
@@ -77,7 +81,8 @@ Terminal:
   .\tidyc.exe analyze
   .\tidyc.exe tui
 
-Real cleanup is dry-run by default. Use --execute only after reviewing the plan.
+In the TUI, Ctrl+X opens a review. Esc cancels. Tool commands may be irreversible.
+按 Ctrl+X 核对清单，按 Esc 取消。工具命令可能无法撤销。
 
 Recovery / 恢复:
   See docs\recovery.md. / 查看 docs\recovery.md。
