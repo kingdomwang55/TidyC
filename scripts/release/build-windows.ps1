@@ -57,6 +57,8 @@ New-Item -ItemType Directory -Force $PackageDir | Out-Null
 
 Copy-Item "dist\tidyc.exe" (Join-Path $PackageDir "tidyc.exe") -Force
 Copy-Item "README.md" $PackageDir -Force
+New-Item -ItemType Directory -Force (Join-Path $PackageDir "assets\branding") | Out-Null
+Copy-Item "assets\branding\tidyc-deluxe.png" (Join-Path $PackageDir "assets\branding") -Force
 Copy-Item "LICENSE" $PackageDir -Force
 Copy-Item "SECURITY.md" $PackageDir -Force
 Copy-Item "config.example.yaml" $PackageDir -Force

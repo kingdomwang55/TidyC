@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" role="img" aria-labelledby="title desc">
+<title id="title">TidyC — Tidy Teddy Deluxe</title>
+<desc id="desc">A sculpted caramel vinyl teddy mascot cradling a mint C drive. Original vector artwork.</desc>
+<defs>
+  <radialGradient id="head" cx=".30" cy=".20" r=".88">
+    <stop offset="0" stop-color="#FFE7BD"/>
+    <stop offset=".46" stop-color="#F1BA7C"/>
+    <stop offset=".80" stop-color="#D69258"/>
+    <stop offset="1" stop-color="#B86C43"/>
+  </radialGradient>
+  <radialGradient id="ear" cx=".26" cy=".20" r=".88">
+    <stop offset="0" stop-color="#F7C888"/>
+    <stop offset=".64" stop-color="#D28D54"/>
+    <stop offset="1" stop-color="#9C5235"/>
+  </radialGradient>
+  <radialGradient id="inEar" cx=".65" cy=".82" r=".9">
+    <stop offset="0" stop-color="#FFD8A7"/><stop offset=".52" stop-color="#DB9A71"/><stop offset="1" stop-color="#A75C47"/>
+  </radialGradient>
+  <radialGradient id="body" cx=".36" cy=".17" r=".90">
+    <stop offset="0" stop-color="#F2C28C"/><stop offset=".55" stop-color="#D58E57"/><stop offset="1" stop-color="#9B5034"/>
+  </radialGradient>
+  <radialGradient id="paw" cx=".30" cy=".18" r=".88">
+    <stop offset="0" stop-color="#FFE2B2"/><stop offset=".53" stop-color="#E9AC70"/><stop offset="1" stop-color="#B86D48"/>
+  </radialGradient>
+  <radialGradient id="muzzle" cx=".35" cy=".15" r="1">
+    <stop offset="0" stop-color="#FFF5DD"/><stop offset=".66" stop-color="#F7D5A5"/><stop offset="1" stop-color="#DEAA78"/>
+  </radialGradient>
+  <radialGradient id="eye" cx=".43" cy=".37" r=".83">
+    <stop offset="0" stop-color="#57423F"/><stop offset=".57" stop-color="#35272D"/><stop offset="1" stop-color="#1D1721"/>
+  </radialGradient>
+  <linearGradient id="nose" x1=".15" y1="0" x2=".8" y2="1">
+    <stop offset="0" stop-color="#62443B"/><stop offset=".42" stop-color="#473035"/><stop offset="1" stop-color="#261E28"/>
+  </linearGradient>
+  <linearGradient id="drive" x1="0" y1="0" x2=".9" y2="1">
+    <stop offset="0" stop-color="#A3E6D8"/><stop offset=".42" stop-color="#59BFB1"/><stop offset="1" stop-color="#258D87"/>
+  </linearGradient>
+  <linearGradient id="driveEdge" x1="0" y1="0" x2=".75" y2="1">
+    <stop offset="0" stop-color="#3F9E96"/><stop offset="1" stop-color="#174E57"/>
+  </linearGradient>
+  <radialGradient id="cheek">
+    <stop offset="0" stop-color="#DB6D62" stop-opacity=".48"/>
+    <stop offset="1" stop-color="#ED9280" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="spark" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#E8FFE3"/><stop offset=".48" stop-color="#95E5C2"/><stop offset="1" stop-color="#38A8A0"/>
+  </linearGradient>
+  <linearGradient id="rim" x1="0" y1="0" x2=".45" y2="1">
+    <stop offset="0" stop-color="#FFF8E4" stop-opacity=".85"/><stop offset=".55" stop-color="#FFF8E4" stop-opacity=".18"/><stop offset="1" stop-color="#FFF8E4" stop-opacity="0"/>
+  </linearGradient>
+  <filter id="blur" x="-.5" y="-.5" width="2" height="2"><feGaussianBlur stdDeviation="5"/></filter>
+  <filter id="softShadow" x="-.3" y="-.25" width="1.6" height="1.7"><feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#422C2A" flood-opacity=".20"/></filter>
+  <clipPath id="headClip"><path d="M160 194C164 110 229 64 305 64c17 0 24 1 40 4 9-4 17-11 20-18 10 8 13 15 13 24 67 23 108 72 113 140 8 99-64 163-172 163-113 0-181-63-176-153 0-11 2-21 6-30z"/></clipPath>
+</defs>
+<!-- Compact seated body and subtly cast shadow, no hard surrounding background -->
+<g>
+ <path d="M244 336c-53 18-86 62-87 129-1 65 48 111 124 112l71 1c83-1 131-49 129-112-3-67-39-114-91-131z" fill="url(#body)" stroke="#A56843" stroke-width="2.7"/>
+ <ellipse cx="317" cy="431" rx="92" ry="77" fill="#EFC18A" opacity=".8"/>
+ <!-- round little feet, positioned in front -->
+ <path d="M184 476c-31 4-55 31-49 61 5 28 36 43 72 39 29-2 55-16 57-38 4-34-44-66-80-62z" fill="url(#paw)" stroke="#B4754C" stroke-width="3"/>
+ <path d="M440 476c31 4 55 31 49 61-5 28-36 43-72 39-29-2-55-16-57-38-4-34 44-66 80-62z" fill="url(#paw)" stroke="#A86745" stroke-width="3"/>
+ <path d="M157 533c17-16 40-20 66-10 14 5 20 14 16 23-9 16-53 23-71 11-11-7-16-16-11-24z" fill="#F4CFA0" opacity=".68"/>
+ <path d="M467 534c-17-16-40-20-66-10-14 5-20 14-16 23 9 16 53 23 71 11 11-7 16-16 11-23z" fill="#F2C799" opacity=".70"/>
+</g>
+<!-- oversized asymmetric plush-vinyl head, tilt gives character -->
+<g transform="rotate(-7 320 215)">
+  <!-- ears modeled as separate vinyl lobes -->
+  <circle cx="162" cy="140" r="55" fill="url(#ear)" stroke="#AE7146" stroke-width="2.7"/>
+  <circle cx="459" cy="138" r="53" fill="url(#ear)" stroke="#AE7146" stroke-width="2.7"/>
+  <circle cx="162" cy="140" r="35" fill="url(#inEar)"/>
+  <circle cx="459" cy="138" r="33" fill="url(#inEar)"/>
+  <path d="M126 122a40 40 0 0 1 45-25" fill="none" stroke="#FFF0CA" stroke-width="5" stroke-linecap="round" opacity=".6"/>
+  <path d="M427 121a38 38 0 0 1 43-24" fill="none" stroke="#FFF0CA" stroke-width="5" stroke-linecap="round" opacity=".5"/>
+  <!-- distinct curled crown tuft silhouette -->
+  <path d="M160 194C164 110 229 64 305 64c17 0 24 1 40 4 9-4 17-11 20-18 10 8 13 15 13 24 67 23 108 72 113 140 8 99-64 163-172 163-113 0-181-63-176-153 0-11 2-21 6-30z" fill="url(#head)" stroke="#AF7049" stroke-width="2.6" stroke-linejoin="round"/>
+  <g clip-path="url(#headClip)">
+    <!-- soft studio light and reflected cream rim -->
+    <path d="M178 183c18-62 64-96 126-104 13-2 27-1 43 1" fill="none" stroke="#FFF3D6" stroke-width="9" stroke-linecap="round" opacity=".48" filter="url(#blur)"/>
+    <path d="M158 193c13-50 47-88 98-105" fill="none" stroke="url(#rim)" stroke-width="3.5" stroke-linecap="round"/>
+    <ellipse cx="199" cy="274" rx="39" ry="23" fill="url(#cheek)"/>
+    <ellipse cx="441" cy="272" rx="39" ry="23" fill="url(#cheek)"/>
+  </g>
+  <!-- close-set designer-toy face, glossy deep brown eyes and soft top lids -->
+  <path d="M227 201q17-13 34-3" fill="none" stroke="#9A5C45" stroke-width="6" stroke-linecap="round"/>
+  <path d="M378 198q12-15 29-11" fill="none" stroke="#9A5C45" stroke-width="6" stroke-linecap="round"/>
+  <ellipse cx="245" cy="240" rx="24" ry="30" fill="url(#eye)" stroke="#684335" stroke-width="1.7"/>
+  <ellipse cx="397" cy="236" rx="23" ry="29" fill="url(#eye)" stroke="#684335" stroke-width="1.7"/>
+  <ellipse cx="237" cy="229" rx="8" ry="10" fill="#FFF9E8"/>
+  <ellipse cx="389" cy="225" rx="7.5" ry="9.5" fill="#FFF9E8"/>
+  <ellipse cx="254" cy="252" rx="3.4" ry="4" fill="#BFA8B2" opacity=".83"/>
+  <ellipse cx="406" cy="248" rx="3.4" ry="4" fill="#BFA8B2" opacity=".83"/>
+  <!-- sculpted muzzle, subtle highlight, understated smile -->
+  <path d="M240 295c0-26 26-44 79-43 53 0 80 18 80 43 0 35-34 56-80 56-48 0-79-24-79-56z" fill="url(#muzzle)" stroke="#D39970" stroke-width="2.2"/>
+  <path d="M260 285c8-14 27-22 52-24" fill="none" stroke="#FFF6DE" stroke-width="5" stroke-linecap="round" opacity=".75"/>
+  <path d="M297 281q22-11 43 0 5 3 1 10l-15 20q-6 7-12 0l-17-20q-4-7 0-10z" fill="url(#nose)"/>
+  <path d="M302 284q15-4 26-1" stroke="#AA7F70" stroke-width="3.3" fill="none" stroke-linecap="round" opacity=".7"/>
+  <path d="M320 311v7q-10 10-21 3m21-3q14 11 26-2" fill="none" stroke="#895447" stroke-width="3.4" stroke-linecap="round"/>
+  <!-- little blush dashes -->
+  <path d="M208 268l-4 4m12-2-4 4" fill="none" stroke="#C67E69" stroke-width="2.1" stroke-linecap="round" opacity=".75"/>
+  <path d="M425 263l-4 4m12-2-4 4" fill="none" stroke="#C67E69" stroke-width="2.1" stroke-linecap="round" opacity=".75"/>
+</g>
+<!-- mint SSD, slightly angled like a held collectible accessory -->
+<g transform="rotate(4 321 440)">
+  <rect x="208" y="391" width="230" height="136" rx="33" fill="url(#driveEdge)" stroke="#356F70" stroke-width="2.5"/>
+  <rect x="208" y="382" width="230" height="130" rx="33" fill="url(#drive)" stroke="#458F89" stroke-width="2.3"/>
+  <rect x="217" y="390" width="212" height="113" rx="26" fill="none" stroke="#DEF4E6" stroke-opacity=".54" stroke-width="1.8"/>
+  <path d="M236 394h170" stroke="#DCF7EB" stroke-width="3" stroke-linecap="round" opacity=".6"/>
+  <!-- custom rounded C emblem with a lightly recessed backing -->
+  <path d="M347 417a35 35 0 1 0 0 64" fill="none" stroke="#287D7D" stroke-width="19" stroke-linecap="round" opacity=".42" transform="translate(0 2)"/>
+  <path d="M347 417a35 35 0 1 0 0 64" fill="none" stroke="#FFF9E6" stroke-width="17" stroke-linecap="round"/>
+  <circle cx="413" cy="482" r="6.3" fill="#125D5A" opacity=".5"/>
+  <circle cx="413" cy="481" r="4.5" fill="#E3FFB7"/>
+  <path d="M230 522h183" stroke="#91D3C9" stroke-width="2.4" stroke-linecap="round" opacity=".49"/>
+</g>
+<!-- short paws overlap and hug the drive, with minimal sculpted fingers -->
+<g>
+  <path d="M178 390c-20 5-36 24-34 47 2 21 25 37 53 36 35 0 56-22 45-46-9-20-37-43-64-37z" fill="url(#paw)" stroke="#B37048" stroke-width="2.6"/>
+  <path d="M159 420c10-17 28-22 43-15" fill="none" stroke="#FFF0D1" stroke-width="5" stroke-linecap="round" opacity=".58"/>
+  <path d="M218 447q-8 8-18 8m12 5q-6 5-14 6" fill="none" stroke="#B77B55" stroke-width="2.5" stroke-linecap="round" opacity=".7"/>
+  <path d="M466 392c20 6 34 26 31 49-3 21-27 36-55 33-34-3-54-25-41-49 10-19 38-42 65-33z" fill="url(#paw)" stroke="#AF6D46" stroke-width="2.6"/>
+  <path d="M465 401q-24 1-38 18" fill="none" stroke="#FFF0D1" stroke-width="4.5" stroke-linecap="round" opacity=".51"/>
+  <path d="M421 448q8 8 18 9m-13 4q6 5 14 6" fill="none" stroke="#B77B55" stroke-width="2.5" stroke-linecap="round" opacity=".7"/>
+</g>
+<!-- subtle sculptural sparkle, not a noisy cluster -->
+<g transform="translate(535 280) rotate(12)">
+  <path d="M0-28C4-9 10-4 26 0 10 5 4 10 0 27-4 10-11 5-26 0-10-4-4-10 0-28z" fill="url(#spark)" stroke="#50A997" stroke-width="2.3" stroke-linejoin="round"/>
+  <path d="M0-20q3 15 16 20" fill="none" stroke="#F1FFE4" stroke-width="2.7" stroke-linecap="round" opacity=".8"/>
+</g>
+</svg>

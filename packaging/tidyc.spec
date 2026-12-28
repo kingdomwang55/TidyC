@@ -14,6 +14,7 @@ datas = [
     (str(ROOT / "docs"), "docs"),
     (str(ROOT / "config.example.yaml"), "."),
     (str(ROOT / "README.md"), "."),
+    (str(ROOT / "assets" / "branding" / "tidyc-deluxe.png"), "assets/branding"),
     (str(ROOT / "LICENSE"), "."),
     (str(ROOT / "SECURITY.md"), "."),
 ]
@@ -44,6 +45,7 @@ exe = EXE(
     a.datas,
     [],
     name="tidyc",
+    icon=str(ROOT / "assets" / "branding" / "tidyc-deluxe.ico"),
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

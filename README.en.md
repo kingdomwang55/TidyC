@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/branding/tidyc-deluxe.png" alt="TidyC teddy bear mascot" width="160">
+</p>
+
 # TidyC
 
 [![License: MIT](https://img.shields.io/github/license/kingdomwang55/TidyC?label=license)](LICENSE)
