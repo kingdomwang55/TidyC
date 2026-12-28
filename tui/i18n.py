@@ -10,10 +10,10 @@ LABELS = {
     "performance": "性能", "general": "通用", "upgrade": "升级", "cpu": "处理器", "gpu": "显卡",
 }
 BUTTONS = {
-    "btn_rescan": ("重新扫描", "Rescan"), "btn_select": ("选择", "Select"),
-    "btn_safe": ("选安全项", "Select safe"), "btn_deselect": ("取消选择", "Deselect"),
-    "btn_clear": ("清空选择", "Clear"), "btn_dry": ("预演", "Dry run"),
-    "btn_exec": ("执行", "Execute"), "btn_doctor": ("运行体检", "Run doctor"),
+    "btn_rescan": ("重新扫描", "Rescan"), "btn_select": ("选中此项", "Select"),
+    "btn_safe": ("只选安全项", "Safe only"),
+    "btn_clear": ("清空选择", "Clear all"), "btn_dry": ("预演清理", "Preview"),
+    "btn_exec": ("清理…", "Clean…"), "btn_doctor": ("运行体检", "Run doctor"),
     "btn_doctor_save": ("保存 JSON", "Save JSON"), "btn_open_cleanup": ("进入清理", "Open cleanup"),
     "large-start": ("扫描大文件", "Scan large files"), "large-cancel": ("取消扫描", "Cancel scan"),
     "history-save": ("采集快照", "Capture"), "history-reload": ("刷新历史", "Refresh"),
@@ -22,9 +22,9 @@ BUTTONS = {
 }
 COMPACT = {
     "btn_rescan": ("扫描", "Scan"), "btn_select": ("选中", "Select"),
-    "btn_safe": ("安全项", "Safe"), "btn_deselect": ("取消", "Unpick"),
-    "btn_clear": ("清空", "Clear"), "btn_dry": ("预演", "DryRun"),
-    "btn_exec": ("执行", "Run"), "history-week": ("7天", "7d"),
+    "btn_safe": ("只选安全", "All safe"),
+    "btn_clear": ("清空", "Clear"), "btn_dry": ("预演", "Preview"),
+    "btn_exec": ("清理…", "Clean…"), "history-week": ("7天", "7d"),
     "history-month": ("30天", "30d"), "history-quarter": ("90天", "90d"),
     "history-save": ("采集", "Save"), "history-reload": ("刷新", "Load"),
     "btn_doctor": ("体检", "Check"), "btn_doctor_save": ("保存", "Save"),
@@ -34,11 +34,11 @@ COMPACT = {
 TABS = {"cleanup-tab": ("清理", "Cleanup"), "large-tab": ("大文件", "Large files"),
         "history-tab": ("空间趋势", "Disk history"), "doctor-tab": ("工作站体检", "Doctor")}
 COLUMNS = {
-    "actions": ("选中 风险 大小 操作 来源 名称 说明", "Sel Risk Size Action Source Name Reason"),
-    "large-results": ("MiB 类型 文件名 建议 最近修改 完整路径", "MiB Type File Advice Modified Path"),
+    "actions": ("选 项目 大小 风险", "On Item Size Risk"),
+    "large-results": ("文件名 大小", "File Size"),
     "history-data": ("采集时间 已用GiB 可用GiB 较上次GiB", "Time Used(GiB) Free(GiB) ΔUsed(GiB)"),
-    "history-growth": ("变化MiB 期初MiB 期末MiB 目录", "ΔMiB Start(MiB) End(MiB) Directory"),
-    "doctor-findings": ("级别 类别 发现 依据", "Severity Category Title Evidence"),
+    "history-growth": ("目录 变化MiB", "Directory ΔMiB"),
+    "doctor-findings": ("体检发现 级别", "Finding Severity"),
 }
 FILE_LABELS = {
     "虚拟磁盘": ("Virtual disk", "Review Docker, WSL or VM storage settings. Do not delete directly."),
@@ -80,7 +80,11 @@ def action_text(action, lang):
         hint = "Close the browser first. Cached pages may need to reload."
     elif action.candidates is not None:
         days = re.search(r"至少 (\d+) 天", action.suggestion)
-        hint = f"{len(action.candidates)} files at least {days[1] if days else 1} days old. Changed files are skipped."
+        count = len(action.candidates)
+        age = int(days[1]) if days else 1
+        files = "file" if count == 1 else "files"
+        unit = "day" if age == 1 else "days"
+        hint = f"{count} {files} at least {age} {unit} old. Changed files are skipped."
         if "无法读取" in action.suggestion:
             hint += " Some entries could not be read."
     elif key == "user_temp":

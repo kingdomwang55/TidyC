@@ -2,18 +2,10 @@
 
 ## Goal
 
-The Textual TUI is a safety cockpit for `TidyC`. It should make the
-cleanup flow and workstation doctor report easier to inspect, without
-duplicating business logic.
-
-The TUI is intentionally advisor-first:
-
-- scan and analyze first;
-- show every proposed action with risk and reason;
-- select actions explicitly;
-- write a plan and audit log before/after execution;
-- show workstation bottlenecks from `core.doctor`;
-- keep real execution behind a deliberate shortcut.
+TidyC opens on a read-only scan. A first-time user should be able to inspect
+an item, select it deliberately, preview the effect and cancel a cleanup
+without needing to learn shortcuts. Keyboard and pointer input go through
+the same policy and execution logic.
 
 ## Technology
 
@@ -27,57 +19,63 @@ The TUI is intentionally advisor-first:
 `tui/` must stay a presentation layer. If a behavior needs to be shared with the
 CLI, implement it in `core/` first.
 
-## Layout
+## Layout and feedback
 
-```text
-Visible Header menu plus title/action bar
-TabbedContent:
-  Cleanup tab:
-    Summary panel: disk state, action count, selected count, selected reclaim MB, plan/audit paths
-    Main area:
-      left: action DataTable
-      right: selected action detail panel
-    Buttons: Rescan, Select row, Select safe, Deselect row, Deselect all, Dry-run selected, Execute selected
-  Doctor tab:
-    Summary panel: score, verdict, saved report path
-    Main area:
-      left: finding DataTable
-      right: key evidence, selected finding, software plan, hardware plan
-    Buttons: Run doctor, Save JSON, Open Cleanup
-Footer: keyboard shortcuts
-```
+The header reports the active task and opens the command menu. Four numbered
+shortcuts switch views. The bottom line lists shortcuts for the current view.
 
-Action table columns:
+| View | First decision | Inspect without acting |
+|---|---|---|
+| Cleanup | Check a box or use Safe only | Click the item name for advice, path, command and rule |
+| Large files | Start a read-only scan, Esc to cancel | Select a name for the full path, advice and coverage |
+| Disk history | Capture or choose 7, 30 or 90 days | Review sample dates and the first-to-last folder changes |
+| Doctor | Run the check with F5 | Read the recommendation, supporting evidence and hardware information |
 
-- selected marker
-- risk
-- size
-- action
-- source
-- name
-- reason
+Use one flexible name column, fixed risk and size columns and a reserved
+scrollbar gutter. Below 78 columns details move under the list. Below 50
+columns shorter labels leave room for values. Below 29 rows the wide layout
+condenses the header and capacity line to make more room for paths. Keep
+three-row buttons at 80 columns by 24 rows. Switch to one-row controls below 23 rows or
+in the narrow layout. Scroll long details independently of the list. Show loading,
+empty, error and partial states explicitly.
+
+Selection changes update the affected marks and totals immediately. Pointer
+press feedback ends on release or leave. Only release on the same checkbox
+can toggle it. Full motion adds 90 ms of emphasis to frequent actions and
+150 ms to view or task changes. Keep sizes, positions and reported values
+exact. The app respects the Windows animation setting, the reduce_motion
+configuration and TEXTUAL_ANIMATIONS=none.
+
+The three selection-dependent buttons reuse Textual's stylesheet matches for
+their idle states. Hover and focus use normal button handling. An external
+style update invalidates the matches, including after a theme or layout
+change. Hover colors apply only to enabled controls.
+
+The review list formats only visible items. It keeps the current path or
+command in view as the list scrolls. Compose both sheets with their initial
+content and final dimensions. Set focus to Cancel or Back before the first
+paint. The buttons must stay in place while the sheet opens. A quick quit
+can safely interrupt mounting.
 
 ## Selection rules
 
-- Nothing is selected automatically after scanning.
-- `safe` actions are selected only when the user invokes `Select safe`.
-- `Select row` adds the current row to the selection.
-- Current row selection can be toggled with Space/Enter.
-- `Deselect row` removes only the current row from the selection.
-- `Deselect all` clears the whole selection.
-- `low` and `medium` require explicit selection.
-- `high` and `skip` actions cannot be selected.
-- Dry-run uses the same execution path as real execution, with `Cleaner(dry_run=True)`.
+- Start each new scan with nothing selected. Only eligible items count toward the available total.
+- Keep the focused row independent of the checked rows. Space and Enter toggle a row in the table. S adds and D removes.
+- A replaces the selection with eligible safe items when any exist. N clears it.
+- Low and medium risk items need explicit selection. Protected items have no checkbox.
+- X uses the same plan and audit path with `Cleaner(dry_run=True)`. Keep the selection after preview.
+- Ctrl+X opens a scrollable review with Cancel focused. Esc restores the selected row. Recheck eligibility and selection before dispatch.
+- Remove only confirmed completed items. F2 opens the last result, observed free space change when available, and plan and audit locations. Flag retained files, partial failures and interrupted audits.
 
 ## Execution rules
 
-Execution writes:
+Cleanup attempts and saved reports use these paths under the output root.
 
 - `plans/tui-plan-YYYYMMDD-HHMMSS.json`
 - `audits/tui-audit-YYYYMMDD-HHMMSS.jsonl`
 - `plans/doctor-report-YYYYMMDD-HHMMSS.json`
 
-Real execution can optionally create a Windows restore point when launched with:
+To request a Windows restore point before real execution, run
 
 ```bash
 tidyc tui --restore-point
@@ -98,7 +96,7 @@ the CLI because it has more preconditions and path-specific decisions.
 ## Future directions
 
 - add a migration tab with process status checks;
-- add audit log viewer;
+- add a viewer for individual audit events;
 - add rule source/filter controls;
 - add plan import/export review;
 - add optional LLM summary button for Doctor;

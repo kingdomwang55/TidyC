@@ -21,80 +21,68 @@ tidyc tui --min-size 200
 tidyc tui --restore-point
 ```
 
-## First screen
+## 第一次使用
 
-The app has four tabs. Press L or use the top-right language button. Launch with tidyc --lang en tui or tidyc --lang zh tui for a one-session override.
+1. **先看**　启动后自动扫描。上方显示 C 盘可用空间和可选项目合计。点项目名称或按上下键看建议、路径与风险。带横线的项目仅供查看。
+2. **再选**　点方框或在列表按空格。蓝色行表示当前查看的位置，只有带勾的行会加入计划。选错了再点一次即可取消。
+3. **先预演**　按 `X` 或点击“预演清理”。预演会写入本地计划和审计记录，保留文件和勾选。“暂无记录”会变为“查看记录”，按 `F2` 可核对结果。
+4. **核对后清理**　按 `Ctrl+X` 或点击“清理…”。先看清每一项的路径或命令。默认焦点在“取消”，按 `Esc` 可回列表。只有选择“确认清理”才会执行。
+5. **看结果**　预计处理量只表示项目大小。文件移入回收站后，可用空间可能不会立即增加。工具命令可能无法撤销。如果出现审计中断或失败，先核对记录，再决定是否重试。
 
-- **Disk history** shows C: usage and directory changes. Choose 7, 30 or 90 days ending at the latest snapshot. Capture runs a fresh scan. Refresh reloads local history without scanning. The chart follows sample order, with the newest point on the right. The table shows the latest sample first. A positive change means more space used.
-- **空间趋势** 按采集顺序显示 C 盘用量。点击“采集快照”会重新扫描，点击“刷新历史”只重读本地记录。至少两次快照后才显示增减。只有首尾均出现的目录参与比较。
+按 `1` 到 `4` 切换清理、大文件、空间趋势和工作站体检。大文件扫描只读，按 `Esc` 取消并保留已找到的结果。空间趋势中，“采集”会重新扫描，“刷新”只重读本机记录。至少两次快照才能显示增减。按 `F5` 运行体检后，可查看按优先级排列的建议并保存报告。
 
-- **Large files** scans C: on demand. Cancel at any time. Results are read-only and show up to 200 files of at least 500 MiB. Permission errors indicate partial coverage.
+窄窗口下，说明会移到列表下方。按 `Tab` 把焦点移到说明区，再用方向键或翻页键查看长路径。按 `L` 切换中英文，不会丢失勾选。
 
-- **Cleanup**: scan C drive/AppData, review cleanup actions, dry-run or execute.
-- **Doctor**: assess whether the workstation is suitable for intensive AI coding.
+## First use
 
-The Cleanup tab scans and analyzes your system on startup. This can take a
-minute on a large C drive.
+Cleanup scans on startup. Nothing is checked initially. Click a name to read
+its advice, path and risk. A dash means the item is protected. Click a box to
+select it. The highlighted row is the item you are inspecting. Only checked
+items enter the plan.
 
-The upper-left menu opens the command palette. The toolbar and bottom row show keyboard shortcuts.
+Use **Preview** to simulate the selected actions and write the local plan
+and audit log. Your files and selections are kept. **View log** becomes
+available after the first preview or cleanup. **Clean…** opens the review.
+Inspect each path or command before you choose **Clean**. Cancel has initial
+focus. Escape returns you to the list.
 
-After analysis, the table shows:
+The estimate is the combined size of selected items. The result shows the
+measured C: free space change when available. Files in the Recycle Bin can
+still occupy space. Tool commands can be irreversible. If the audit stops
+or an operation fails, check the last result before retrying.
 
-- whether the row is selected;
-- risk (`safe`, `low`, `medium`, `high`);
-- estimated size;
-- planned operation;
-- source (`rule`, `heuristic`, or `llm`);
-- name and reason.
-
-The summary bar shows the selected action count and **Selected reclaim**, which
-is the estimated space that selected executable cleanup actions would release.
-Rows are not selected automatically after scanning. Even `safe` rows require an
-explicit user action such as **Select safe**.
-
-## Keyboard shortcuts
+## Views and shortcuts
 
 | Key | Action |
 |---|---|
-| `r` | Rescan Cleanup |
+| `1` / `2` / `3` / `4` | Cleanup / Large files / Disk history / Doctor |
+| `Tab` / `Shift+Tab` | Move focus. Use arrows or Page Up and Page Down to scroll long details |
+| `L` | Switch language and remember the choice locally |
+| `R` | Rescan Cleanup and reset selections |
+| `Space` / `Enter` | Toggle the current row when the cleanup table has focus |
+| `S` / `D` | Select / deselect the current item |
+| `A` | Replace the selection with safe items only, when available |
+| `N` | Clear the selection |
+| `X` | Preview selected items |
+| `Ctrl+X` | Review before cleaning |
+| `Esc` | Close the review or result, or cancel a Large files scan on its page |
+| `F2` | View the last preview or cleanup result from Cleanup |
 | `F5` | Run Doctor |
-| `s` | Select current row |
-| `Space` / `Enter` | Toggle current row |
-| `a` | Select safe rows |
-| `d` | Deselect current row |
-| `n` | Deselect all rows |
-| `x` | Dry-run selected rows |
-| `Ctrl+X` | Execute selected rows |
-| `q` | Quit |
+| `Q` | Quit |
 
-## Buttons
+The upper-left menu opens the command palette. The bottom line shows shortcuts
+for the active page. Details move below the list in narrow terminals. Use
+`tidyc --lang en tui` or `tidyc --lang zh tui` for a one-session language choice.
 
-- **Rescan**: scan and analyze again.
-- **Select row**: add the current row to the selection.
-- **Select safe**: select safe cleanup rows.
-- **Deselect row**: remove the current row from the selection.
-- **Deselect all**: clear every selected row.
-- **Dry-run selected**: write plan/audit and simulate execution.
-- **Execute selected**: execute selected rows for real.
-
-Doctor tab buttons:
-
-- **Run doctor**: collect hardware/performance signals and build a workstation report.
-- **Save JSON**: write the doctor report to `plans/doctor-report-YYYYMMDD-HHMMSS.json`.
-- **Open Cleanup**: switch back to the Cleanup tab.
-
-Doctor shows:
-
-- score and verdict;
-- key evidence such as machine model, CPU, memory, C drive, and NVMe status;
-- bottleneck findings with severity, evidence, and recommendation;
-- software optimization plan;
-- hardware upgrade plan.
+- **Large files** scans C: on demand. Cancel to keep partial results. It lists up to 200 files of at least 500 MiB. Permission errors indicate partial coverage. Results stay out of the cleanup plan.
+- **Disk history** compares 7, 30 or 90 days ending at the latest snapshot. Capture runs a fresh scan. Refresh reads local records. The graph runs from oldest to newest, while the table starts with the latest sample. Positive growth means more space used. Only folders seen at both endpoints can be compared.
+- **Doctor** shows the score, priority recommendations, evidence, software and hardware options. Use **Save JSON** to keep a report.
 
 ## Safety notes
 
 - `high` and `skip` rows cannot be selected.
-- Real execution writes a plan file and audit log.
+- Preview and real execution both require a writable plan and audit log.
+- The Windows animation setting and `reduce_motion` option can turn off animated emphasis.
 - Deleted files go through the Windows Recycle Bin via `send2trash`.
 - If `send2trash` is missing, deletion is refused.
 - If launched with `--restore-point`, the TUI will try to create a Windows

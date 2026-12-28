@@ -235,9 +235,20 @@ tidyc tui --min-size 200
 tidyc tui --restore-point
 ```
 
-The TUI has four pages. Press L or click the language button to switch between Chinese and English without losing selections. TidyC remembers the choice locally.
+Press `1` to `4` to switch between Cleanup, Large files, Disk history and Doctor. Press `L` or click the language button to change languages without losing selections. TidyC remembers the choice locally.
 
-- **Disk history** compares C: snapshots over 7, 30 or 90 days. Use Capture to scan again. Full CLI scans and Cleanup scans save automatically unless history.auto_save is false. No background service runs.
+- **Cleanup** starts with nothing checked. Click a name to review its path, risk and reason. Click a box or press Space to select it. Press `A` for safe items only, `N` to clear, or `X` to preview without deleting files.
+- **Large files** scans C: on demand. It displays up to 200 files of at least 500 MiB and never adds them to cleanup. Press `Esc` to cancel and keep partial results.
+- **Disk history** compares C: snapshots over 7, 30 or 90 days. Capture starts a new scan. Refresh reads saved snapshots.
+- **Doctor** runs with `F5`. Read recommendations first, then scroll for evidence, budget options and upgrade plans. You can save the report as JSON.
+
+Press `Ctrl+X` to review the items before cleaning. Press `Esc` to return to the list. The estimate is the size of checked items. Files in the Recycle Bin can still occupy space. Tool commands may be irreversible. Press `F2` in Cleanup for the last result and log locations.
+
+![Cleanup with one item checked, using sample data](assets/tui-2026-12-27/09-selection-en.png)
+
+### Disk history
+
+Full CLI scans and Cleanup scans save snapshots automatically unless `history.auto_save` is false. No background service runs.
 
 ~~~powershell
 tidyc --lang en tui
@@ -246,32 +257,7 @@ tidyc growth --days 7
 tidyc growth --days 30 --json
 ~~~
 
-Snapshots under %LOCALAPPDATA%\TidyC\history contain timestamps, disk capacity, free space and directory paths and sizes. They stay local until removed. Review paths before sharing reports. The window ends at the latest sample. Only directories seen at both endpoints are compared. Daily averages require at least 24 hours of observations.
-
-- **Large files** scans C: on demand. It displays up to 200 files of at least 500 MiB and never adds them to cleanup. You can cancel the scan.
-
-- **Cleanup**: a table of paths, sizes, risks, reasons, and actions
-- **Doctor**: AI coding workstation score, bottleneck evidence, software optimization and hardware upgrade advice
-
-Cleanup supports:
-
-- Check / uncheck actions
-- Showing estimated space savings for selected actions
-- Selecting the current row
-- Deselecting the current row and clearing all selections
-- One-click selection of safe items
-- Dry-run or real execution
-- Automatic plan files and audit logs
-
-Doctor supports:
-
-- `F5` or the button to run a checkup
-- Table of severity / category / title / evidence
-- Right-side details for the machine, CPU, memory, C drive, NVMe, and other evidence
-- Next actions, budget tiers, items to verify before buying, and actions to avoid for now
-- Saving the JSON report
-
-Documentation:
+Snapshots under `%LOCALAPPDATA%\TidyC\history` contain timestamps, disk capacity, free space and directory paths and sizes. They stay local until removed. Review paths before sharing reports. The window ends at the latest sample. Only directories seen at both endpoints are compared. Daily averages require at least 24 hours of observations.
 
 - [TUI design](docs/tui-design.md)
 - [TUI user guide](docs/tui-user-guide.md)
