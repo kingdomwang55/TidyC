@@ -99,7 +99,7 @@ Control.-primary:enabled:hover { background: $primary-darken-1; border: none; }
 #btn_select:enabled:hover { background: $primary 35%; }
 Control.-error { color: #FFA5A5; background: $panel; text-style: bold; border: none; }
 Control.-error:enabled:hover { background: $error 15%; border: none; }
-Control:focus { text-style: bold underline; }
+Control:focus { text-style: bold; }
 Control:disabled { color: $text-muted; background: $surface; text-style: none; text-opacity: 80%; border: none; }
 Screen.motion Control:enabled:hover { transition: background 90ms out_cubic; }
 Screen.motion Tab { transition: color 90ms out_cubic; }
@@ -161,7 +161,7 @@ ReviewList:focus > .review--cursor { background: $primary; color: white; text-st
 #cancel:focus, #back:focus { background: $primary; color: white; text-style: bold; }
 #execute { color: #FFA5A5; text-style: bold; }
 Screen:light Control.-error:enabled, Sheet:light #execute { color: #84132A; }
-#execute:focus, #execute:hover { background: $error 12%; text-style: bold underline; }
+#execute:focus, #execute:hover { background: $error 12%; text-style: bold; }
 #receipt-body { height: 1fr; margin-bottom: 1; }
 Sheet.tight .sheet { padding: 0 1; }
 Sheet.tight .decisions, Sheet.tight Control { height: 1; }

@@ -79,6 +79,14 @@ conhost can otherwise retain cells from the previous arrangement. Headless
 Windows console captures, console-queue keyboard and SGR mouse input, and both
 wide and 80×24 windows.
 
+Focused controls use bold text and background changes, never underlined
+padding: underlining alignment spaces produces full-width rules above and below
+buttons. `run_tui` suspends non-file `StreamHandler` instances so cleanup logs
+continue to reach their file without writing over the alternate screen, then
+restores the same handlers for CLI use. The Windows console caret is hidden via
+`SetConsoleCursorInfo`, reasserted after real frames, and restored with its
+original size and visibility when the TUI exits.
+
 ## Selection rules
 
 - Start each new scan with nothing selected. Only eligible items count toward the available total.

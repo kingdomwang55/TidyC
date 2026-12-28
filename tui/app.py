@@ -15,6 +15,7 @@ from typing import Optional
 # read once, before WindowsDriver enables virtual-terminal output.
 from tui.terminal import (
     DONE_ICON, MENU_ICON, UNCHECKED_ICON, WINDOWS, configure_terminal_environment,
+    hide_windows_console_cursor, preserve_windows_console_cursor,
 )
 configure_terminal_environment()
 
@@ -37,7 +38,7 @@ from core.plan import build_plan, write_plan
 from core.policy import effective_risk, is_auto_safe_action
 from core.scanner import scan_system
 from core.reporter import get_c_drive_free_mb
-from core.safety import create_restore_point
+from core.safety import create_restore_point, suspend_console_logging
 from llm.client import LLMClient
 from tui.presentation import ActionName, Details, FitTable, LevelLabel, SnapshotTime, space
 from tui.state import TuiState
@@ -193,6 +194,14 @@ class DiskCleanerTUI(App):
         if root.focused and any(isinstance(parent, TabPane) and parent.id != active
                                 for parent in root.focused.ancestors):
             root.set_focus(root.query_one(Tabs))
+
+    def post_display_hook(self):
+        super().post_display_hook()
+        # This TUI has no text-entry cursor. Reassert DECRST after each frame
+        # because other console clients can change cursor visibility in-place.
+        if WINDOWS and not self.is_headless and self._driver is not None and not self._closed:
+            if not hide_windows_console_cursor():
+                self._driver.write("\x1b[?25l")
 
     def on_app_focus(self):
         if not self.is_running or not self.query("#activity"):
@@ -1371,4 +1380,5 @@ class DiskCleanerTUI(App):
 
 
 def run_tui(config: Optional[dict] = None, min_size: int = 50, restore_point: bool = False) -> None:
-    DiskCleanerTUI(config=config, min_size=min_size, restore_point=restore_point).run()
+    with suspend_console_logging(), preserve_windows_console_cursor():
+        DiskCleanerTUI(config=config, min_size=min_size, restore_point=restore_point).run()

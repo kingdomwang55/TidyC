@@ -4,6 +4,19 @@ All notable changes to this project will be documented here.
 
 This project follows a pragmatic pre-1.0 changelog. Dates use ISO format.
 
+## Unreleased
+
+### Fixed
+
+- Keep confirmation and other focused controls rectangular by removing
+  underlines from their padding. Focus remains visible through bold text and
+  background changes.
+- Suspend non-file console log handlers while the TUI runs so cleanup messages
+  cannot overwrite the interface. File logs remain active and CLI console
+  handlers are restored on exit.
+- Hide the Windows console caret through `SetConsoleCursorInfo` while the TUI
+  is active, reassert it after frames, and restore its original state on exit.
+
 ## 0.4.2 - 2026-12-28
 
 ### Windows x64

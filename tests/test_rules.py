@@ -1071,6 +1071,34 @@ def test_cli_version_option():
     assert main.__version__ in result.output
 
 
+def test_tui_suspends_console_logging_and_restores_it():
+    import logging
+    import tempfile
+    from core.safety import suspend_console_logging
+
+    logger = logging.Logger("tidyc-test")
+    logger.setLevel(logging.INFO)
+    console_output = io.StringIO()
+    console = logging.StreamHandler(console_output)
+    with tempfile.TemporaryDirectory() as folder:
+        file_handler = logging.FileHandler(Path(folder) / "cleanup.log", encoding="utf-8")
+        logger.addHandler(console)
+        logger.addHandler(file_handler)
+        try:
+            with suspend_console_logging(logger):
+                assert console not in logger.handlers
+                assert file_handler in logger.handlers
+                logger.info("during-tui")
+                file_handler.flush()
+                assert console_output.getvalue() == ""
+                assert "during-tui" in (Path(folder) / "cleanup.log").read_text(encoding="utf-8")
+            assert console in logger.handlers
+            logger.info("after-tui")
+            assert "after-tui" in console_output.getvalue()
+        finally:
+            file_handler.close()
+
+
 def test_cli_no_args_launches_tui():
     """无参数启动应进入 TUI，方便双击 exe 和直接运行 tidyc。"""
     from click.testing import CliRunner

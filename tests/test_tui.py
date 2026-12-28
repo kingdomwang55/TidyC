@@ -91,6 +91,17 @@ class WindowsTerminalTests(unittest.TestCase):
         if WINDOWS:
             self.assertTrue(all(frame.isascii() and len(frame) == 1 for frame in SPINNER_FRAMES))
 
+    def test_real_tui_entry_uses_the_console_logging_scope(self):
+        with patch("tui.app.suspend_console_logging") as scope, \
+                patch("tui.app.preserve_windows_console_cursor") as cursor, \
+                patch("tui.app.DiskCleanerTUI") as app_type:
+            from tui.app import run_tui
+            run_tui(config={"language": "zh"})
+            scope.assert_called_once_with()
+            self.assertTrue(scope.return_value.__enter__.called)
+            self.assertTrue(cursor.return_value.__enter__.called)
+            app_type.return_value.run.assert_called_once_with()
+
 
 class CleanupInputTests(unittest.IsolatedAsyncioTestCase):
     async def test_secondary_click_never_toggles_or_confirms(self):
@@ -681,6 +692,24 @@ class ConfirmationTests(unittest.IsolatedAsyncioTestCase):
             await pilot.press("enter")
             self.assertFalse(isinstance(app.screen, ConfirmExecuteScreen))
             self.assertEqual(len(app.state.selected), 20)
+
+    async def test_focused_decisions_never_underline_their_padding(self):
+        async with session() as (app, pilot):
+            app.state.select(0)
+            app.action_execute_real()
+            await pilot.pause()
+            for name in ("cancel", "execute"):
+                button = app.screen.query_one("#" + name, Button)
+                button.focus()
+                await pilot.pause()
+                self.assertIn(button.styles.border_top[0], ("", "none"))
+                self.assertIn(button.styles.border_bottom[0], ("", "none"))
+                for y in range(button.size.height):
+                    for segment in button.render_line(y):
+                        self.assertFalse(
+                            bool(segment.style and segment.style.underline),
+                            (name, y, segment.text),
+                        )
 
     async def test_decision_buttons_stay_put_from_the_first_frame(self):
         for size in ((36, 22), (120, 38)):

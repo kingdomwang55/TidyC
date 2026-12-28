@@ -6,6 +6,7 @@ import ntpath
 import os
 import subprocess
 import sys
+from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 
@@ -42,6 +43,30 @@ def setup_logging(log_file: str = "cleanup.log") -> None:
             logging.StreamHandler(sys.stdout),
         ],
     )
+
+
+@contextmanager
+def suspend_console_logging(logger=None):
+    """Keep file/audit logging active without writing over a running TUI.
+
+    StreamHandler retains the original stdout/stderr object, so Textual's own
+    redirection cannot intercept it. Suspend only non-file stream handlers and
+    restore those exact handlers on exit; CLI logging remains unchanged.
+    """
+    target = logger if logger is not None else logging.getLogger()
+    suspended = [
+        handler for handler in target.handlers
+        if isinstance(handler, logging.StreamHandler)
+        and not isinstance(handler, logging.FileHandler)
+    ]
+    for handler in suspended:
+        target.removeHandler(handler)
+    try:
+        yield
+    finally:
+        for handler in suspended:
+            if handler not in target.handlers:
+                target.addHandler(handler)
 
 
 @lru_cache(maxsize=1)
