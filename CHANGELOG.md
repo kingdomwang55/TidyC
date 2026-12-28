@@ -4,7 +4,14 @@ All notable changes to this project will be documented here.
 
 This project follows a pragmatic pre-1.0 changelog. Dates use ISO format.
 
-## Unreleased
+## 0.4.3 - 2026-12-28
+
+### Windows x64
+
+- **下载新版**　下载 `tidyc-0.4.3-windows-x64.zip`，完整解压后双击 `tidyc.exe`。确认框按钮保持标准矩形，不再出现长横线。
+- **清理不遮挡界面**　执行日志继续写入本地文件，不再直接覆盖 TUI；标题旁的闪烁终端光标会在界面运行期间隐藏，退出后恢复。
+- **新版图标**　Windows 可执行文件和发布包启用 Teddy 图标与 mascot。
+- **可选的扫描对比**　单独下载 `TidyC-Scan-Compare-Windows-x64.zip`，解压后双击 `Start.cmd`。工具只读运行，不执行清理。
 
 ### Fixed
 
